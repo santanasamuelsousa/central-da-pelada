@@ -32,7 +32,25 @@ export default function GuestView({ championship, signOut }) {
 
   const players = Array.isArray(snapshot?.players) ? snapshot.players : []
   const teams = Array.isArray(snapshot?.teams) ? snapshot.teams : []
-  const standings = Array.isArray(tournament?.standings) ? tournament.standings : []
+const matchStats = snapshot?.matchState?.stats
+
+const standings = matchStats
+  ? teams
+      .map(team => ({
+        ...team,
+        ...(matchStats[team.id] || {}),
+        gd: (matchStats[team.id]?.gf || 0) - (matchStats[team.id]?.ga || 0),
+      }))
+      .sort((a, b) =>
+        (b.points || 0) - (a.points || 0) ||
+        (b.gd || 0) - (a.gd || 0) ||
+        (b.gf || 0) - (a.gf || 0) ||
+        (b.wins || 0) - (a.wins || 0) ||
+        a.name.localeCompare(b.name)
+      )
+  : Array.isArray(tournament?.standings)
+    ? tournament.standings
+    : []
   const teamByPlayer = useMemo(() => Object.fromEntries(teams.flatMap(team => (team.players || []).map(name => [name, team]))), [teams])
 
   return <div className="min-h-screen pb-24">

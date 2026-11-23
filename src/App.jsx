@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
-import { Search, Users, Goal, Footprints, Shield, Trophy, Dices, UserPlus, CalendarCheck, ShieldCheck, Copy, Share2 } from 'lucide-react'
+import { Search, Users, Goal, Footprints, Shield, Trophy, Dices, UserPlus, CalendarCheck, ShieldCheck, Copy, Share2, Trash2 } from 'lucide-react'
 import MatchScreen from './MatchScreen'
 import TeamGenerator from './TeamGenerator'
 import ClubsScreen from './ClubsScreen'
@@ -8,7 +8,8 @@ import PlayerRegistration from './PlayerRegistration'
 import TournamentFormat from './TournamentFormat'
 import AuthGate from './AuthGate'
 
-function PlayerList({ players, teams, onGenerate, onNavigate, onRegister }) {
+
+function PlayerList({ players, teams, onGenerate, onNavigate, onRegister, onDeletePlayer }) {
   const [search, setSearch] = useState('')
   const filteredPlayers = useMemo(() => players.filter(player => player.name.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))), [players, search])
   // A composição confirmada dos clubes é a fonte oficial da associação jogador-clube.
@@ -30,7 +31,7 @@ function PlayerList({ players, teams, onGenerate, onNavigate, onRegister }) {
 
     <section className="overflow-hidden border-2 border-ink bg-white shadow-[5px_5px_0_#181818]">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] border-collapse text-left">
+        <table className="w-full min-w-[780px] border-collapse text-left">
           <thead>
             <tr className="border-b-2 border-ink bg-[#E5E2DC]">
               <th scope="col" className="w-[34%] px-5 py-3 font-mono text-[10px] font-bold uppercase tracking-wider">Nome do jogador</th>
@@ -38,6 +39,7 @@ function PlayerList({ players, teams, onGenerate, onNavigate, onRegister }) {
               <th scope="col" className="w-[12%] px-3 py-3 text-center font-mono text-[10px] font-bold uppercase tracking-wider">Gols</th>
               <th scope="col" className="w-[14%] px-3 py-3 text-center font-mono text-[10px] font-bold uppercase tracking-wider">Assistências</th>
               <th scope="col" className="w-[12%] px-3 py-3 text-center font-mono text-[10px] font-bold uppercase tracking-wider">Jogos</th>
+              <th scope="col" className="w-[8%] px-3 py-3 text-center font-mono text-[10px] font-bold uppercase tracking-wider">Ação</th>
             </tr>
           </thead>
           <tbody>
@@ -57,8 +59,19 @@ function PlayerList({ players, teams, onGenerate, onNavigate, onRegister }) {
                 <td className="px-3 py-3 text-center font-mono text-sm font-bold tabular-nums">{player.goals || 0}</td>
                 <td className="px-3 py-3 text-center font-mono text-sm font-bold tabular-nums">{player.assists || 0}</td>
                 <td className="px-3 py-3 text-center font-mono text-sm font-bold tabular-nums">{player.matches || 0}</td>
+                <td className="px-3 py-3 text-center">
+  <button
+    type="button"
+    onClick={() => onDeletePlayer(player)}
+    title={`Excluir ${player.name}`}
+    aria-label={`Excluir ${player.name}`}
+    className="inline-flex items-center justify-center border border-carmim/40 p-2 text-carmim transition hover:bg-carmim hover:text-white"
+  >
+    <Trash2 size={16} />
+  </button>
+</td>
               </tr>
-            }) : <tr><td colSpan={5} className="px-4 py-12 text-center font-serif text-lg italic text-ink/55">Nenhum jogador cadastrado ainda. Utilize o cadastro individual para adicionar participantes.</td></tr>}
+            }) : <tr><td colSpan={6} className="px-4 py-12 text-center font-serif text-lg italic text-ink/55">Nenhum jogador cadastrado ainda. Utilize o cadastro individual para adicionar participantes.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -193,6 +206,162 @@ function PeladaApp({ user, championship, signOut }) {
     setPlayers(old => [...old, { id: `player-${Date.now()}-${Math.random().toString(36).slice(2,8)}`, name, avatar, goals: 0, assists: 0, matches: 0, team: null }])
   }
 
+  function removePlayer(player) {
+  const confirmed = window.confirm(
+    `Excluir ${player.name} definitivamente?\n\n` +
+    'Isso também removerá seus gols e assistências do histórico, ' +
+    'recalculará os placares e atualizará a classificação.\n\n' +
+    'Essa ação não poderá ser desfeita.'
+  )
+
+  if (!confirmed) return
+
+  const playerName = player.name
+
+  // Remove o jogador das escalações.
+  const updatedTeams = teams.map(team => ({
+    ...team,
+    players: (team.players || []).filter(name => name !== playerName),
+  }))
+
+  // Remove gols marcados e assistências dadas nas partidas concluídas.
+  const updatedHistory = (matchState?.history || []).map(match => {
+    if (!Array.isArray(match.goals)) return match
+
+    const remainingGoals = match.goals.filter(
+      goal => goal.scorer !== playerName && goal.assist !== playerName
+    )
+
+    const scoreA = remainingGoals.filter(goal => goal.team === match.a).length
+    const scoreB = remainingGoals.filter(goal => goal.team === match.b).length
+    const draw = scoreA === scoreB
+
+    // Em caso de empate, preserva o desempate anteriormente registrado.
+    const winner = draw
+      ? (match.penaltyWinner || match.winner)
+      : (scoreA > scoreB ? match.a : match.b)
+
+    const loser = winner === match.a ? match.b : match.a
+
+    return {
+      ...match,
+      goals: remainingGoals,
+      scoreA,
+      scoreB,
+      draw,
+      winner,
+      loser,
+    }
+  })
+
+  // Remove os registros do jogador da partida que ainda está acontecendo.
+  const updatedCurrentGoals = (matchState?.goals || []).filter(
+    goal => goal.scorer !== playerName && goal.assist !== playerName
+  )
+
+  // Reconstrói a classificação usando o histórico atualizado.
+  const updatedStats = Object.fromEntries(
+    updatedTeams.map(team => [
+      team.id,
+      {
+        played: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
+        gf: 0,
+        ga: 0,
+        points: 0,
+        previousRank: null,
+      },
+    ])
+  )
+
+  updatedHistory.forEach(match => {
+    const a = updatedStats[match.a]
+    const b = updatedStats[match.b]
+
+    if (!a || !b) return
+
+    const scoreA = Number(match.scoreA) || 0
+    const scoreB = Number(match.scoreB) || 0
+
+    a.played++
+    b.played++
+
+    a.gf += scoreA
+    a.ga += scoreB
+    b.gf += scoreB
+    b.ga += scoreA
+
+    if (match.draw) {
+      a.draws++
+      b.draws++
+      a.points++
+      b.points++
+    } else {
+      const winner = [match.a, match.b].includes(match.winner)
+        ? match.winner
+        : (scoreA > scoreB ? match.a : match.b)
+
+      const loser = winner === match.a ? match.b : match.a
+
+      updatedStats[winner].wins++
+      updatedStats[winner].points += 3
+      updatedStats[loser].losses++
+    }
+  })
+
+  // Recalcula os dados individuais de todos os jogadores restantes.
+  const teamByPlayerName = Object.fromEntries(
+    updatedTeams.flatMap(team =>
+      team.players.map(name => [name, team.id])
+    )
+  )
+
+  setPlayers(old =>
+    old
+      .filter(p => p.id !== player.id)
+      .map(p => {
+        let goals = 0
+        let assists = 0
+        let matches = 0
+
+        updatedHistory.forEach(match => {
+          const participating = [match.a, match.b].some(teamId =>
+            updatedTeams.find(team => team.id === teamId)?.players.includes(p.name)
+          )
+
+          if (participating) matches++
+
+          ;(match.goals || []).forEach(goal => {
+            if (goal.scorer === p.name) goals++
+            if (goal.assist === p.name) assists++
+          })
+        })
+
+        return {
+          ...p,
+          goals,
+          assists,
+          matches,
+          team: teamByPlayerName[p.name] ?? null,
+        }
+      })
+  )
+
+  setTeams(updatedTeams)
+
+  if (matchState) {
+    setMatchState(old => ({
+      ...old,
+      goals: updatedCurrentGoals,
+      history: updatedHistory,
+      stats: updatedStats,
+      rankBefore: null,
+    }))
+  }
+}
+
   function confirmTeams(nextTeams, maxPlayers) {
     setTeams(nextTeams)
     setTeamMaxPlayers(Number(maxPlayers) || 5)
@@ -229,10 +398,10 @@ function PeladaApp({ user, championship, signOut }) {
   if (screen === 'registration') content = <PlayerRegistration players={players} onAdd={addPlayer} onDone={backToList} />
   else if (screen === 'generate') content = <TeamGenerator players={players} confirmedTeams={teams} initialMaxPlayers={teamMaxPlayers} onBack={backToList} onConfirm={confirmTeams} />
   else if (screen === 'format') content = <TournamentFormat onBack={() => setScreen('generate')} onContinue={confirmFormat} />
-  else if (screen === 'clubs') content = teams.length ? <ClubsScreen teams={teams} format={competitionFormat} onBack={backToList} onMatches={() => setScreen(competitionFormat === 'rei-da-quadra' ? 'matches' : 'knockout-pending')} /> : <PlayerList players={players} teams={teams} onGenerate={() => setScreen('generate')} onRegister={() => setScreen('registration')} onNavigate={setScreen} />
-  else if (screen === 'matches') content = teams.length >= 2 ? <MatchScreen key={teams.map(t => t.id).join('|')} teams={teams} initialState={matchState} onStateChange={setMatchState} onBack={() => setScreen('clubs')} onMatchCompleted={updatePlayerStats} /> : <main className="mx-auto max-w-3xl p-8"><p className="font-display text-3xl uppercase">Nenhum clube confirmado</p><p className="my-3 font-serif italic">Gere e confirme as equipes antes de iniciar os confrontos.</p><button onClick={() => setScreen('generate')} className="border-2 border-ink bg-pine px-4 py-3 font-mono text-xs font-bold uppercase text-white">Gerar times</button></main>
+  else if (screen === 'clubs') content = teams.length ? <ClubsScreen teams={teams} format={competitionFormat} onBack={backToList} onMatches={() => setScreen(competitionFormat === 'rei-da-quadra' ? 'matches' : 'knockout-pending')} /> : <PlayerList players={players} teams={teams} onDeletePlayer={removePlayer} onGenerate={() => setScreen('generate')} onRegister={() => setScreen('registration')} onNavigate={setScreen} />
+  else if (screen === 'matches') content = teams.length >= 2 ? <MatchScreen key={teams.map(t => `${t.id}:${t.players.join(',')}`).join('|')} teams={teams} initialState={matchState} onStateChange={setMatchState} onBack={() => setScreen('clubs')} onMatchCompleted={updatePlayerStats} /> : <main className="mx-auto max-w-3xl p-8"><p className="font-display text-3xl uppercase">Nenhum clube confirmado</p><p className="my-3 font-serif italic">Gere e confirme as equipes antes de iniciar os confrontos.</p><button onClick={() => setScreen('generate')} className="border-2 border-ink bg-pine px-4 py-3 font-mono text-xs font-bold uppercase text-white">Gerar times</button></main>
   else if (screen === 'knockout-pending') content = <main className="mx-auto min-h-screen max-w-3xl px-4 py-12"><div className="border-y-2 border-ink py-2 font-mono text-[10px] uppercase tracking-widest">Central da pelada · Formato selecionado</div><div className="mt-10 border-2 border-ink bg-white/60 p-6 shadow-[5px_5px_0_#181818]"><p className="font-mono text-[10px] uppercase tracking-widest text-carmim">Mata-mata</p><h1 className="mt-2 font-display text-4xl uppercase">Formato confirmado</h1><p className="mt-4 font-serif text-lg italic text-ink/65">As equipes estão prontas. A organização dos confrontos eliminatórios será conectada em uma próxima etapa, sem utilizar as regras do Rei da Quadra.</p><button onClick={() => setScreen('clubs')} className="mt-7 border-2 border-ink bg-ink px-5 py-3 font-mono text-[10px] font-bold uppercase tracking-widest text-white">Voltar aos clubes</button></div></main>
-  else content = <PlayerList players={players} teams={teams} onGenerate={() => setScreen('generate')} onRegister={() => setScreen('registration')} onNavigate={setScreen} />
+  else content = <PlayerList players={players} teams={teams} onDeletePlayer={removePlayer} onGenerate={() => setScreen('generate')} onRegister={() => setScreen('registration')} onNavigate={setScreen} />
 
   const navItems = [
     { id: 'players', label: 'Central de jogadores', shortLabel: 'Jogadores', icon: Users },

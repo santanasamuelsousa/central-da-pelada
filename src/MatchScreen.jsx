@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowDown, ArrowUp, ArrowLeft, Check, ChevronDown, ClipboardList, Goal,
   Pencil, Plus, RotateCcw, Trophy, Trash2, X, Clock3, Users
@@ -87,20 +87,24 @@ function PenaltyModal({ teams, match, onConfirm, onClose }) {
   )
 }
 
-export default function MatchScreen({ teams: suppliedTeams = INITIAL_TEAMS, onBack, onMatchCompleted }) {
+export default function MatchScreen({ teams: suppliedTeams = INITIAL_TEAMS, initialState, onStateChange, onBack, onMatchCompleted }) {
   const [teams] = useState(suppliedTeams)
-  const [queue, setQueue] = useState(() => suppliedTeams.slice(2).map(team => team.id))
-  const [current, setCurrent] = useState({ a: suppliedTeams[0]?.id, b: suppliedTeams[1]?.id, number: 1 })
-  const [holder, setHolder] = useState(null)
-  const [goals, setGoals] = useState([])
-  const [history, setHistory] = useState([])
-  const [stats, setStats] = useState(() => makeStats(suppliedTeams))
-  const [rankBefore, setRankBefore] = useState(null)
+  const [queue, setQueue] = useState(() => initialState?.queue ?? suppliedTeams.slice(2).map(team => team.id))
+  const [current, setCurrent] = useState(() => initialState?.current ?? ({ a: suppliedTeams[0]?.id, b: suppliedTeams[1]?.id, number: 1 }))
+  const [holder, setHolder] = useState(initialState?.holder ?? null)
+  const [goals, setGoals] = useState(initialState?.goals ?? [])
+  const [history, setHistory] = useState(initialState?.history ?? [])
+  const [stats, setStats] = useState(() => initialState?.stats ?? makeStats(suppliedTeams))
+  const [rankBefore, setRankBefore] = useState(initialState?.rankBefore ?? null)
   const [modalTeam, setModalTeam] = useState(null)
   const [editingGoal, setEditingGoal] = useState(null)
   const [penaltyOpen, setPenaltyOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const [confirmReset, setConfirmReset] = useState(false)
+
+  useEffect(() => {
+    onStateChange?.({ queue, current, holder, goals, history, stats, rankBefore })
+  }, [queue, current, holder, goals, history, stats, rankBefore, onStateChange])
 
   const score = useMemo(() => ({
     A: goals.filter(g => g.team === current.a).length,

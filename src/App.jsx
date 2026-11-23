@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
-import { Search, Users, Goal, Footprints, Shield, Trophy, Dices, UserPlus, CalendarCheck, ShieldCheck } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { supabase } from './supabase'
+import { Search, Users, Goal, Footprints, Shield, Trophy, Dices, UserPlus, CalendarCheck, ShieldCheck, Copy, Share2 } from 'lucide-react'
 import MatchScreen from './MatchScreen'
 import TeamGenerator from './TeamGenerator'
 import ClubsScreen from './ClubsScreen'
@@ -10,7 +11,9 @@ import AuthGate from './AuthGate'
 function PlayerList({ players, teams, onGenerate, onNavigate, onRegister }) {
   const [search, setSearch] = useState('')
   const filteredPlayers = useMemo(() => players.filter(player => player.name.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))), [players, search])
-  const teamById = Object.fromEntries(teams.map(team => [team.id, team]))
+  // A composição confirmada dos clubes é a fonte oficial da associação jogador-clube.
+  // Assim, renomes e novos sorteios refletem automaticamente na tabela do elenco.
+  const teamByPlayerName = Object.fromEntries(teams.flatMap(team => team.players.map(playerName => [playerName, team])))
   const totalMatches = players.reduce((sum, player) => sum + (player.matches || 0), 0)
 
   return <main className="mx-auto min-h-screen w-full max-w-6xl px-4 py-8 sm:px-8 sm:py-12">
@@ -39,7 +42,7 @@ function PlayerList({ players, teams, onGenerate, onNavigate, onRegister }) {
           </thead>
           <tbody>
             {filteredPlayers.length ? filteredPlayers.map((player, index) => {
-              const team = teamById[player.team]
+              const team = teamByPlayerName[player.name]
               return <tr key={player.id} className="border-b border-ink/15 last:border-0 hover:bg-[#F7F5F0]">
                 <td className="px-5 py-3">
                   <div className="flex min-w-0 items-center gap-3">
@@ -66,20 +69,136 @@ function PlayerList({ players, teams, onGenerate, onNavigate, onRegister }) {
   </main>
 }
 
+
+function RoomInvitePanel({ inviteUrl }) {
+  const [feedback, setFeedback] = useState('')
+
+  async function copyLink() {
+    if (!inviteUrl) return
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(inviteUrl)
+      } else {
+        const field = document.createElement('textarea')
+        field.value = inviteUrl
+        field.setAttribute('readonly', '')
+        field.style.position = 'fixed'
+        field.style.opacity = '0'
+        document.body.appendChild(field)
+        field.select()
+        const copied = document.execCommand('copy')
+        document.body.removeChild(field)
+        if (!copied) throw new Error('Falha ao copiar')
+      }
+      setFeedback('Link copiado. Compartilhe a senha da sala separadamente.')
+    } catch {
+      setFeedback('Não foi possível copiar automaticamente. Selecione e copie o link acima.')
+    }
+  }
+
+  async function shareLink() {
+    if (!inviteUrl) return
+    if (!navigator.share) {
+      await copyLink()
+      return
+    }
+    try {
+      await navigator.share({
+        title: 'Convite para a Central da Pelada',
+        text: 'Acompanhe a pelada. A senha da sala será enviada separadamente.',
+        url: inviteUrl,
+      })
+      setFeedback('Convite compartilhado.')
+    } catch (error) {
+      if (error?.name !== 'AbortError') setFeedback('Não foi possível abrir o compartilhamento. Você pode copiar o link.')
+    }
+  }
+
+  return <section className="mx-auto mb-6 w-full max-w-6xl border-2 border-ink bg-[#D7D2C8] p-4 shadow-[4px_4px_0_#181818] sm:p-5">
+    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+      <div className="min-w-0"><p className="font-mono text-[9px] font-bold uppercase tracking-[.2em] text-pine">Convite para participantes</p><h2 className="mt-1 font-display text-xl uppercase sm:text-2xl">Compartilhe esta sala</h2><p className="mt-1 font-serif text-sm italic text-ink/65">Envie o link para que outras pessoas acompanhem a pelada. A senha deve ser compartilhada separadamente.</p></div>
+      <div className="flex shrink-0 flex-wrap gap-2">
+        <button type="button" onClick={copyLink} disabled={!inviteUrl} className="inline-flex items-center justify-center gap-2 border-2 border-ink bg-white px-3 py-3 font-mono text-[9px] font-bold uppercase tracking-widest shadow-[2px_2px_0_#181818] disabled:cursor-not-allowed disabled:opacity-40"><Copy size={14}/> Copiar link</button>
+        <button type="button" onClick={shareLink} disabled={!inviteUrl} className="inline-flex items-center justify-center gap-2 border-2 border-ink bg-ink px-3 py-3 font-mono text-[9px] font-bold uppercase tracking-widest text-white shadow-[2px_2px_0_#C81E1E] disabled:cursor-not-allowed disabled:opacity-40"><Share2 size={14}/> Compartilhar</button>
+      </div>
+    </div>
+    {inviteUrl ? <input aria-label="Link público da sala" readOnly value={inviteUrl} onFocus={event => event.target.select()} className="mt-4 w-full min-w-0 border-2 border-ink bg-white px-3 py-3 font-mono text-[10px] text-ink outline-none sm:text-xs"/> : <p className="mt-4 border border-carmim/40 bg-carmim/10 p-3 font-mono text-[10px] text-carmim">O código público desta sala não foi encontrado. Atualize a página ou confira o cadastro do campeonato.</p>}
+    {feedback && <p role="status" aria-live="polite" className="mt-2 font-mono text-[9px] font-bold uppercase text-pine">{feedback}</p>}
+  </section>
+}
+
 function PeladaApp({ user, championship, signOut }) {
   const [players, setPlayers] = useState([])
   const [teams, setTeams] = useState([])
-  const [screen, setScreen] = useState('registration')
+  const [teamMaxPlayers, setTeamMaxPlayers] = useState(5)
+  const [screen, setScreen] = useState('players')
   const [competitionFormat, setCompetitionFormat] = useState(null)
+  const [matchState, setMatchState] = useState(null)
+  const [loadingData, setLoadingData] = useState(true)
+  const [saveStatus, setSaveStatus] = useState('Carregando campeonato...')
+  const [loadError, setLoadError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    async function load() {
+      const { data, error } = await supabase.from('tournament_state')
+        .select('current_match').eq('championship_id', championship.id).maybeSingle()
+      if (!active) return
+      if (error) { setLoadError(`Não foi possível recuperar os dados: ${error.message}`); setLoadingData(false); return }
+      const snapshot = data?.current_match?.app_snapshot
+      if (snapshot) {
+        setPlayers(Array.isArray(snapshot.players) ? snapshot.players : [])
+        const restoredTeams = Array.isArray(snapshot.teams) ? snapshot.teams : []
+        setTeams(restoredTeams)
+        const inferredLimit = restoredTeams.length
+          ? Math.max(2, ...restoredTeams.map(team => Array.isArray(team.players) ? team.players.length : 0))
+          : 5
+        setTeamMaxPlayers(Number(snapshot.teamMaxPlayers) || inferredLimit)
+        setCompetitionFormat(snapshot.competitionFormat || null)
+        setMatchState(snapshot.matchState || null)
+        setScreen(snapshot.screen || 'players')
+      }
+      setLoadingData(false)
+      setSaveStatus(snapshot ? 'Dados recuperados do banco' : 'Novo campeonato — pronto para cadastrar')
+    }
+    load()
+    return () => { active = false }
+  }, [championship.id])
+
+  useEffect(() => {
+    if (loadingData || loadError) return
+    setSaveStatus('Salvando...')
+    const timer = window.setTimeout(async () => {
+      const snapshot = { version: 2, players, teams, teamMaxPlayers, competitionFormat, matchState, screen }
+      const { data: existing, error: readError } = await supabase.from('tournament_state')
+        .select('queue, current_match, holder_club_id, standings, rank_before')
+        .eq('championship_id', championship.id).maybeSingle()
+      if (readError) { setSaveStatus(`Erro ao consultar: ${readError.message}`); return }
+      const current = existing?.current_match && typeof existing.current_match === 'object' ? existing.current_match : {}
+      const { error } = await supabase.from('tournament_state').upsert({
+        championship_id: championship.id,
+        queue: existing?.queue || [],
+        current_match: { ...current, app_snapshot: snapshot },
+        holder_club_id: existing?.holder_club_id || null,
+        standings: existing?.standings || [],
+        rank_before: existing?.rank_before || null,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'championship_id' })
+      setSaveStatus(error ? `Falha ao salvar: ${error.message}` : 'Todas as alterações salvas')
+    }, 700)
+    return () => window.clearTimeout(timer)
+  }, [players, teams, teamMaxPlayers, competitionFormat, matchState, screen, loadingData, loadError, championship.id])
 
   function addPlayer(name, avatar) {
-    setPlayers(old => [...old, { id: Date.now() + Math.random(), name, avatar, goals: 0, assists: 0, matches: 0, team: null }])
+    setPlayers(old => [...old, { id: `player-${Date.now()}-${Math.random().toString(36).slice(2,8)}`, name, avatar, goals: 0, assists: 0, matches: 0, team: null }])
   }
 
-  function confirmTeams(nextTeams) {
+  function confirmTeams(nextTeams, maxPlayers) {
     setTeams(nextTeams)
+    setTeamMaxPlayers(Number(maxPlayers) || 5)
     const playerTeams = new Map(nextTeams.flatMap(team => team.players.map(name => [name, team.id])))
     setPlayers(old => old.map(player => ({ ...player, team: playerTeams.get(player.name) ?? null })))
+    setMatchState(null)
     setScreen('format')
   }
 
@@ -103,12 +222,15 @@ function PeladaApp({ user, championship, signOut }) {
   function confirmFormat(format) { setCompetitionFormat(format); setScreen('clubs') }
   const backToList = () => setScreen('players')
 
+  if (loadingData) return <main className="flex min-h-screen items-center justify-center p-6"><div className="paper-card p-6 font-mono text-xs uppercase">Recuperando dados do campeonato...</div></main>
+  if (loadError) return <main className="flex min-h-screen items-center justify-center p-6"><div className="paper-card max-w-xl p-6"><h1 className="font-display text-2xl uppercase">Não foi possível carregar</h1><p className="mt-3 font-mono text-xs text-carmim">{loadError}</p><button onClick={() => window.location.reload()} className="mt-4 border-2 border-ink px-4 py-3 font-mono text-xs uppercase">Tentar novamente</button></div></main>
+
   let content
   if (screen === 'registration') content = <PlayerRegistration players={players} onAdd={addPlayer} onDone={backToList} />
-  else if (screen === 'generate') content = <TeamGenerator players={players} onBack={backToList} onConfirm={confirmTeams} />
+  else if (screen === 'generate') content = <TeamGenerator players={players} confirmedTeams={teams} initialMaxPlayers={teamMaxPlayers} onBack={backToList} onConfirm={confirmTeams} />
   else if (screen === 'format') content = <TournamentFormat onBack={() => setScreen('generate')} onContinue={confirmFormat} />
   else if (screen === 'clubs') content = teams.length ? <ClubsScreen teams={teams} format={competitionFormat} onBack={backToList} onMatches={() => setScreen(competitionFormat === 'rei-da-quadra' ? 'matches' : 'knockout-pending')} /> : <PlayerList players={players} teams={teams} onGenerate={() => setScreen('generate')} onRegister={() => setScreen('registration')} onNavigate={setScreen} />
-  else if (screen === 'matches') content = teams.length >= 2 ? <MatchScreen teams={teams} onBack={() => setScreen('clubs')} onMatchCompleted={updatePlayerStats} /> : <main className="mx-auto max-w-3xl p-8"><p className="font-display text-3xl uppercase">Nenhum clube confirmado</p><p className="my-3 font-serif italic">Gere e confirme as equipes antes de iniciar os confrontos.</p><button onClick={() => setScreen('generate')} className="border-2 border-ink bg-pine px-4 py-3 font-mono text-xs font-bold uppercase text-white">Gerar times</button></main>
+  else if (screen === 'matches') content = teams.length >= 2 ? <MatchScreen key={teams.map(t => t.id).join('|')} teams={teams} initialState={matchState} onStateChange={setMatchState} onBack={() => setScreen('clubs')} onMatchCompleted={updatePlayerStats} /> : <main className="mx-auto max-w-3xl p-8"><p className="font-display text-3xl uppercase">Nenhum clube confirmado</p><p className="my-3 font-serif italic">Gere e confirme as equipes antes de iniciar os confrontos.</p><button onClick={() => setScreen('generate')} className="border-2 border-ink bg-pine px-4 py-3 font-mono text-xs font-bold uppercase text-white">Gerar times</button></main>
   else if (screen === 'knockout-pending') content = <main className="mx-auto min-h-screen max-w-3xl px-4 py-12"><div className="border-y-2 border-ink py-2 font-mono text-[10px] uppercase tracking-widest">Central da pelada · Formato selecionado</div><div className="mt-10 border-2 border-ink bg-white/60 p-6 shadow-[5px_5px_0_#181818]"><p className="font-mono text-[10px] uppercase tracking-widest text-carmim">Mata-mata</p><h1 className="mt-2 font-display text-4xl uppercase">Formato confirmado</h1><p className="mt-4 font-serif text-lg italic text-ink/65">As equipes estão prontas. A organização dos confrontos eliminatórios será conectada em uma próxima etapa, sem utilizar as regras do Rei da Quadra.</p><button onClick={() => setScreen('clubs')} className="mt-7 border-2 border-ink bg-ink px-5 py-3 font-mono text-[10px] font-bold uppercase tracking-widest text-white">Voltar aos clubes</button></div></main>
   else content = <PlayerList players={players} teams={teams} onGenerate={() => setScreen('generate')} onRegister={() => setScreen('registration')} onNavigate={setScreen} />
 
@@ -120,11 +242,14 @@ function PeladaApp({ user, championship, signOut }) {
     { id: 'matches', label: 'Central de confronto', shortLabel: 'Confrontos', icon: Trophy },
   ]
 
+  const inviteUrl = championship.public_code ? `${window.location.origin}/?sala=${encodeURIComponent(championship.public_code)}` : ''
+
   return <div className="min-h-screen pb-[calc(88px+env(safe-area-inset-bottom))]">
     <div className="sticky top-0 z-40 flex items-center justify-between gap-3 border-b-2 border-ink bg-[#E5E2DC] px-4 py-2 shadow-sm sm:px-8">
       <div className="min-w-0"><p className="font-mono text-[9px] uppercase tracking-widest text-ink/50">Painel do administrador</p><p className="truncate font-display text-xs uppercase sm:text-sm">{championship.name}</p></div>
-      <div className="flex shrink-0 items-center gap-3"><span className="hidden max-w-[180px] truncate font-mono text-[9px] text-ink/55 sm:inline">{user.email}</span><button onClick={signOut} className="border border-ink px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-wider hover:bg-white">Sair</button></div>
+      <div className="flex shrink-0 items-center gap-3"><span className="hidden max-w-[180px] truncate font-mono text-[9px] text-ink/55 sm:inline">{saveStatus}</span><span className="hidden max-w-[180px] truncate font-mono text-[9px] text-ink/55 sm:inline">{user.email}</span><button onClick={signOut} className="border border-ink px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-wider hover:bg-white">Sair</button></div>
     </div>
+    {screen === 'matches' && <RoomInvitePanel inviteUrl={inviteUrl} />}
     {content}
     <nav aria-label="Navegação principal" style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 9999, background: '#E5E2DC', borderTop: '2px solid #181818', boxShadow: '0 -4px 14px rgba(24,24,24,.18)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
       <div className="mx-auto flex min-h-[68px] w-full max-w-5xl items-stretch overflow-x-auto overscroll-x-contain px-2 py-2 sm:px-4">

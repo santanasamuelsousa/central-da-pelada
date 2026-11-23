@@ -40,9 +40,11 @@ function generateTeams(players, maxPlayers) {
   return teams.map(team => ({ ...team, name: makeName(used) }))
 }
 
-export default function TeamGenerator({ players, onBack, onConfirm }) {
-  const [maxPlayers, setMaxPlayers] = useState(5)
-  const [teams, setTeams] = useState(() => generateTeams(players, 5))
+export default function TeamGenerator({ players, confirmedTeams = [], initialMaxPlayers = 5, onBack, onConfirm }) {
+  const hasConfirmedTeams = Array.isArray(confirmedTeams) && confirmedTeams.length > 0
+  const [maxPlayers, setMaxPlayers] = useState(() => Math.max(2, Number(initialMaxPlayers) || 5))
+  const [teams, setTeams] = useState(() => hasConfirmedTeams ? confirmedTeams : generateTeams(players, Math.max(2, Number(initialMaxPlayers) || 5)))
+  const [isNewDraw, setIsNewDraw] = useState(!hasConfirmedTeams)
   const [editing, setEditing] = useState(null)
   const count = Math.ceil(players.length / maxPlayers)
   const sizes = useMemo(() => {
@@ -51,11 +53,12 @@ export default function TeamGenerator({ players, onBack, onConfirm }) {
     return `${base + (extra ? 1 : 0)} jogadores por equipe${extra ? ` (e ${base} em ${count - extra} equipe${count - extra > 1 ? 's' : ''})` : ''}`
   }, [players.length, count])
 
-  function regenerate() { setTeams(generateTeams(players, maxPlayers)); setEditing(null) }
+  function regenerate() { setTeams(generateTeams(players, maxPlayers)); setIsNewDraw(true); setEditing(null) }
   function changeLimit(value) {
     const next = Math.max(2, Math.min(20, Math.floor(Number(value) || 2)))
     setMaxPlayers(next)
     setTeams(generateTeams(players, next))
+    setIsNewDraw(true)
     setEditing(null)
   }
   function renameTeam(id, name) { setTeams(old => old.map(team => team.id === id ? { ...team, name } : team)) }
@@ -72,13 +75,13 @@ export default function TeamGenerator({ players, onBack, onConfirm }) {
       <div className="sm:text-right"><p className="font-mono text-[9px] uppercase tracking-widest text-ink/50">Resultado previsto</p><p className="font-display text-4xl">{count.toString().padStart(2, '0')} <span className="text-xl">TIMES</span></p><p className="font-mono text-[9px] uppercase text-ink/55">{sizes}</p></div>
     </section>
 
-    <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><p className="font-mono text-[9px] uppercase tracking-[.2em] text-ink/50">Prévia do sorteio</p><h2 className="font-display text-2xl uppercase sm:text-3xl">Equipes formadas</h2></div><button onClick={regenerate} className="inline-flex w-fit items-center gap-2 border-2 border-ink bg-white/60 px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-widest shadow-[2px_2px_0_#181818] hover:bg-white"><RefreshCw size={14}/> Sortear novamente</button></div>
+    <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><p className="font-mono text-[9px] uppercase tracking-[.2em] text-ink/50">{isNewDraw ? 'Prévia do sorteio' : 'Distribuição atual'}</p><h2 className="font-display text-2xl uppercase sm:text-3xl">{isNewDraw ? 'Equipes formadas' : 'Equipes confirmadas'}</h2></div><button onClick={regenerate} className="inline-flex w-fit items-center gap-2 border-2 border-ink bg-white/60 px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-widest shadow-[2px_2px_0_#181818] hover:bg-white"><RefreshCw size={14}/> Sortear novamente</button></div>
     <section className="grid gap-4 sm:grid-cols-2">
       {teams.map((team, index) => <article key={team.id} className="overflow-hidden border-2 border-ink bg-white/65 shadow-[4px_4px_0_#181818]">
         <div className="flex items-center gap-3 border-b-2 border-ink bg-[#D7D2C8] p-3"><div className={`flex h-14 w-14 shrink-0 items-center justify-center border-2 border-ink text-3xl text-white ${team.color}`}><span>{team.crest}</span></div><div className="min-w-0 flex-1"><p className="font-mono text-[9px] uppercase tracking-widest text-ink/50">Equipe {String(index + 1).padStart(2, '0')}</p>{editing === team.id ? <input autoFocus value={team.name} onChange={e => renameTeam(team.id, e.target.value.toLocaleUpperCase('pt-BR'))} onBlur={() => setEditing(null)} onKeyDown={e => e.key === 'Enter' && setEditing(null)} className="mt-1 w-full border-b-2 border-ink bg-transparent font-display text-sm uppercase outline-none"/> : <button onClick={() => setEditing(team.id)} className="mt-1 flex max-w-full items-center gap-2 text-left font-display text-lg uppercase"><span className="truncate">{team.name}</span><Pencil size={13} className="shrink-0 text-ink/40"/></button>}</div><span className="font-mono text-xs font-bold">{team.players.length}/{maxPlayers}</span></div>
         <ol className="grid grid-cols-1 gap-0 px-4 py-2">{team.players.map((name, i) => <li key={`${team.id}-${name}`} className="flex items-center gap-3 border-b border-ink/10 py-2 last:border-0"><span className="font-mono text-[9px] text-ink/35">{String(i + 1).padStart(2, '0')}</span><span className="font-display text-xs uppercase">{name}</span></li>)}</ol>
       </article>)}
     </section>
-    <div className="mt-7 flex flex-col justify-between gap-3 border-t-2 border-ink pt-5 sm:flex-row sm:items-center"><p className="max-w-xl font-serif text-sm italic text-ink/60">A distribuição é totalmente aleatória. Nenhuma equipe ultrapassa o limite escolhido e a diferença entre os elencos é de, no máximo, um jogador.</p><button onClick={() => onConfirm(teams.map(team => ({ ...team, name: team.name.trim() || `EQUIPE ${team.id}` })))} disabled={teams.length < 2 || players.length < 2} className="inline-flex items-center justify-center gap-2 border-2 border-ink bg-pine px-5 py-4 font-mono text-[10px] font-bold uppercase tracking-widest text-white shadow-[4px_4px_0_#181818] disabled:cursor-not-allowed disabled:opacity-40"><Check size={16}/> Confirmar equipes</button></div>
+    <div className="mt-7 flex flex-col justify-between gap-3 border-t-2 border-ink pt-5 sm:flex-row sm:items-center"><p className="max-w-xl font-serif text-sm italic text-ink/60">A distribuição é totalmente aleatória. Nenhuma equipe ultrapassa o limite escolhido e a diferença entre os elencos é de, no máximo, um jogador.</p><button onClick={() => onConfirm(teams.map(team => ({ ...team, name: team.name.trim() || `EQUIPE ${team.id}` })), maxPlayers)} disabled={teams.length < 2 || players.length < 2} className="inline-flex items-center justify-center gap-2 border-2 border-ink bg-pine px-5 py-4 font-mono text-[10px] font-bold uppercase tracking-widest text-white shadow-[4px_4px_0_#181818] disabled:cursor-not-allowed disabled:opacity-40"><Check size={16}/> Confirmar equipes</button></div>
   </main>
 }

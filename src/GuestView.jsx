@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { RefreshCw, Users, Shield, Trophy, LockKeyhole, LogOut, Goal } from 'lucide-react'
 import { supabase } from './supabase'
+import PlayerRegistration from './PlayerRegistration'
 
 const card = 'border-2 border-ink bg-white/65 shadow-[4px_4px_0_#181818]'
 
@@ -9,7 +10,10 @@ export default function GuestView({ championship, signOut }) {
   const [snapshot, setSnapshot] = useState(null)
   const [tournament, setTournament] = useState(null)
   const [busy, setBusy] = useState(true)
-  const [error, setError] = useState('')
+const [error, setError] = useState('')
+const [guestPlayers, setGuestPlayers] = useState([])
+const [registeredPlayer, setRegisteredPlayer] = useState(null)
+const [checkingRegistration, setCheckingRegistration] = useState(true)
 
   const refresh = useCallback(async () => {
     setBusy(true); setError('')
@@ -22,15 +26,102 @@ export default function GuestView({ championship, signOut }) {
     setBusy(false)
   }, [championship.id])
 
-  useEffect(() => { refresh() }, [refresh])
-  useEffect(() => {
-    const channel = supabase.channel(`guest-room-${championship.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'tournament_state', filter: `championship_id=eq.${championship.id}` }, refresh)
-      .subscribe()
-    return () => { supabase.removeChannel(channel) }
-  }, [championship.id, refresh])
+    
 
-  const players = Array.isArray(snapshot?.players) ? snapshot.players : []
+    const loadGuestPlayers = useCallback(async () => {
+    setCheckingRegistration(true)
+
+    const { data: userData, error: userError } = await supabase.auth.getUser()
+
+    if (userError || !userData?.user) {
+      setError('Não foi possível identificar seu acesso.')
+      setCheckingRegistration(false)
+      return
+    }
+
+    const { data, error: playersError } = await supabase
+      .from('players')
+      .select('id, participant_user_id, name, avatar, goals, assists, matches, club_id')
+      .eq('championship_id', championship.id)
+
+    if (playersError) {
+      setError(playersError.message)
+      setCheckingRegistration(false)
+      return
+    }
+
+    const list = data || []
+    setGuestPlayers(list)
+
+    const ownPlayer = list.find(
+      player => player.participant_user_id === userData.user.id
+    )
+
+    setRegisteredPlayer(ownPlayer || null)
+    setCheckingRegistration(false)
+  }, [championship.id])
+
+  const handleGuestRegistration = useCallback(async (name, avatar) => {
+    const { data, error: registrationError } = await supabase.rpc(
+      'register_guest_player',
+      {
+        p_championship_id: championship.id,
+        p_name: name,
+        p_avatar: avatar,
+      }
+    )
+
+    if (registrationError) {
+      throw registrationError
+    }
+
+    await loadGuestPlayers()
+    await refresh()
+
+    return data
+  }, [championship.id, loadGuestPlayers, refresh])
+
+    useEffect(() => {
+    refresh()
+    loadGuestPlayers()
+  }, [refresh, loadGuestPlayers])
+    useEffect(() => {
+    const channel = supabase.channel(`guest-room-${championship.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'tournament_state',
+          filter: `championship_id=eq.${championship.id}`,
+        },
+        refresh
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'players',
+          filter: `championship_id=eq.${championship.id}`,
+        },
+        loadGuestPlayers
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [championship.id, refresh, loadGuestPlayers])
+
+    const snapshotPlayers = Array.isArray(snapshot?.players) ? snapshot.players : []
+
+  const players = [
+    ...snapshotPlayers,
+    ...guestPlayers.filter(
+      guest => !snapshotPlayers.some(player => player.id === guest.id)
+    ),
+  ]
   const teams = Array.isArray(snapshot?.teams) ? snapshot.teams : []
 const matchStats = snapshot?.matchState?.stats
 
@@ -52,6 +143,54 @@ const standings = matchStats
     ? tournament.standings
     : []
   const teamByPlayer = useMemo(() => Object.fromEntries(teams.flatMap(team => (team.players || []).map(name => [name, team]))), [teams])
+
+        if (checkingRegistration || busy) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#E5E2DC] p-6">
+        <p className="font-mono text-xs uppercase">Verificando seu cadastro...</p>
+      </div>
+    )
+  }
+
+  if (!registeredPlayer) {
+    return (
+      <div className="min-h-screen bg-[#E5E2DC] px-4 py-10">
+        <div className="mx-auto max-w-xl">
+          <div className="mb-8 border-y-2 border-ink py-5">
+            <p className="font-mono text-[9px] uppercase tracking-widest text-ink/50">
+              Acesso de visitante
+            </p>
+            <h1 className="mt-2 font-display text-3xl uppercase">
+              Entre para a pelada
+            </h1>
+            <p className="mt-2 font-serif text-lg italic text-ink/65">
+              Crie seu jogador para entrar no elenco oficial.
+            </p>
+          </div>
+
+          {error && (
+            <div className="mb-5 border-2 border-carmim bg-carmim/10 p-4 font-mono text-xs text-carmim">
+              {error}
+            </div>
+          )}
+
+          <PlayerRegistration
+            players={[]}
+            allowDuplicateNames={true}
+            onAdd={handleGuestRegistration}
+            onDone={loadGuestPlayers}
+          />
+
+          <button
+            onClick={signOut}
+            className="mt-6 flex w-full items-center justify-center gap-2 border border-ink px-4 py-3 font-mono text-[10px] font-bold uppercase"
+          >
+            <LogOut size={14} /> Sair da sala
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   return <div className="min-h-screen pb-24">
     <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b-2 border-ink bg-[#E5E2DC] px-4 py-3 shadow-sm sm:px-8">

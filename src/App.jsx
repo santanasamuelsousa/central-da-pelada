@@ -159,8 +159,36 @@ function PeladaApp({ user, championship, signOut }) {
       if (!active) return
       if (error) { setLoadError(`Não foi possível recuperar os dados: ${error.message}`); setLoadingData(false); return }
       const snapshot = data?.current_match?.app_snapshot
+          const snapshotPlayers = Array.isArray(snapshot?.players)
+        ? snapshot.players
+        : []
+
+      const { data: registeredPlayers, error: playersError } = await supabase
+        .from('players')
+        .select('id, participant_user_id, name, avatar, goals, assists, matches, club_id')
+        .eq('championship_id', championship.id)
+
+      if (playersError) {
+        setLoadError(`Não foi possível carregar os jogadores visitantes: ${playersError.message}`)
+        setLoadingData(false)
+        return
+      }
+
+      const visitorPlayers = (registeredPlayers || []).map(player => ({
+        ...player,
+        team: null,
+      }))
+
+      const combinedPlayers = [
+        ...snapshotPlayers,
+        ...visitorPlayers.filter(
+          visitor => !snapshotPlayers.some(player => player.id === visitor.id)
+        ),
+      ]
+
+      setPlayers(combinedPlayers)
+
       if (snapshot) {
-        setPlayers(Array.isArray(snapshot.players) ? snapshot.players : [])
         const restoredTeams = Array.isArray(snapshot.teams) ? snapshot.teams : []
         setTeams(restoredTeams)
         const inferredLimit = restoredTeams.length
@@ -176,6 +204,48 @@ function PeladaApp({ user, championship, signOut }) {
     }
     load()
     return () => { active = false }
+  }, [championship.id])
+
+    useEffect(() => {
+    const channel = supabase
+      .channel(`admin-players-${championship.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'players',
+          filter: `championship_id=eq.${championship.id}`,
+        },
+        async () => {
+          const { data, error } = await supabase
+            .from('players')
+            .select('id, participant_user_id, name, avatar, goals, assists, matches, club_id')
+            .eq('championship_id', championship.id)
+            .not('participant_user_id', 'is', null)
+
+          if (error) {
+            console.error('Erro ao atualizar jogadores visitantes:', error.message)
+            return
+          }
+
+          const visitors = (data || []).map(player => ({
+            ...player,
+            team: null,
+          }))
+
+          setPlayers(current => [
+            ...current.filter(player => !visitors.some(visitor => visitor.id === player.id) &&
+              !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(player.id)),
+            ...visitors,
+          ])
+        }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
   }, [championship.id])
 
   useEffect(() => {
@@ -206,7 +276,7 @@ function PeladaApp({ user, championship, signOut }) {
     setPlayers(old => [...old, { id: `player-${Date.now()}-${Math.random().toString(36).slice(2,8)}`, name, avatar, goals: 0, assists: 0, matches: 0, team: null }])
   }
 
-  function removePlayer(player) {
+  async function removePlayer(player) {
   const confirmed = window.confirm(
     `Excluir ${player.name} definitivamente?\n\n` +
     'Isso também removerá seus gols e assistências do histórico, ' +
@@ -214,7 +284,24 @@ function PeladaApp({ user, championship, signOut }) {
     'Essa ação não poderá ser desfeita.'
   )
 
-  if (!confirmed) return
+   if (!confirmed) return
+
+  // IDs UUID identificam jogadores cadastrados na tabela do Supabase.
+  const isDatabasePlayer =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(player.id)
+
+  if (isDatabasePlayer) {
+    const { error } = await supabase
+      .from('players')
+      .delete()
+      .eq('id', player.id)
+      .eq('championship_id', championship.id)
+
+    if (error) {
+      window.alert(`Não foi possível excluir o jogador do banco: ${error.message}`)
+      return
+    }
+  }
 
   const playerName = player.name
 

@@ -93,11 +93,18 @@ function avatarDataUri(selection) {
   return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(makeAvatarSvg(selection))}`
 }
 
-export default function PlayerRegistration({ players = [], onAdd, onDone, onBack }) {
+export default function PlayerRegistration({
+  players = [],
+  onAdd,
+  onDone,
+  onBack,
+  allowDuplicateNames = false,
+}) {
   const [name, setName] = useState('')
   const [activePart, setActivePart] = useState('head')
   const [selection, setSelection] = useState({ head: 0, face: 0, body: 0 })
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
   const selectedPart = PARTS[activePart]
   const selectedIndex = selection[activePart]
   const selectedOption = selectedPart[selectedIndex]
@@ -107,18 +114,45 @@ export default function PlayerRegistration({ players = [], onAdd, onDone, onBack
     setSelection(current => ({ ...current, [activePart]: (current[activePart] + direction + selectedPart.length) % selectedPart.length }))
   }
 
-  function submit(event) {
-    event.preventDefault()
-    const cleanName = name.trim().replace(/\s+/g, ' ')
-    if (!cleanName) return setError('Digite seu nome para continuar.')
-    if (players.some(player => player.name.toLocaleLowerCase('pt-BR') === cleanName.toLocaleLowerCase('pt-BR'))) return setError('Esse jogador já está cadastrado.')
-    onAdd(cleanName, preview)
+  async function submit(event) {
+  event.preventDefault()
+
+  const cleanName = name.trim().replace(/\s+/g, ' ')
+
+  if (!cleanName) {
+    setError('Digite seu nome para continuar.')
+    return
+  }
+
+
+  if (
+    !allowDuplicateNames &&
+    players.some(
+      player =>
+        player.name.toLocaleLowerCase('pt-BR') ===
+        cleanName.toLocaleLowerCase('pt-BR')
+    )
+  ) {
+    setError('Esse jogador já está cadastrado.')
+    return
+  }
+
+  setSaving(true)
+  setError('')
+
+  try {
+    await onAdd(cleanName, preview)
+
     setName('')
     setSelection({ head: 0, face: 0, body: 0 })
     setActivePart('head')
-    setError('')
     onDone?.()
+  } catch (err) {
+    setError(err.message || 'Não foi possível salvar o jogador.')
+  } finally {
+    setSaving(false)
   }
+}
 
   return (
     <main className="mx-auto min-h-screen w-full max-w-4xl px-4 py-8 sm:px-8 sm:py-12">
@@ -156,7 +190,14 @@ export default function PlayerRegistration({ players = [], onAdd, onDone, onBack
         </div>
 
         {error && <p role="alert" className="mt-5 border border-carmim/40 bg-carmim/10 p-3 font-mono text-[10px] font-bold uppercase text-carmim">{error}</p>}
-        <button type="submit" className="mt-7 inline-flex w-full items-center justify-center gap-2 border-2 border-ink bg-pine px-5 py-4 font-mono text-[10px] font-bold uppercase tracking-widest text-white shadow-[4px_4px_0_#181818] transition hover:brightness-110 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"><Check size={16}/> Salvar jogador</button>
+        <button
+  type="submit"
+  disabled={saving}
+  className="mt-7 inline-flex w-full items-center justify-center gap-2 border-2 border-ink bg-pine px-5 py-4 font-mono text-[10px] font-bold uppercase tracking-widest text-white shadow-[4px_4px_0_#181818] transition hover:brightness-110 disabled:opacity-50"
+>
+  <Check size={16}/>
+  {saving ? 'Salvando...' : 'Salvar jogador'}
+</button>
       </form>
 
       <div className="mt-7 flex flex-col gap-3 border-t-2 border-ink pt-5 sm:flex-row sm:items-center sm:justify-between"><p className="font-serif text-sm italic text-ink/60">Cada jogador terá uma combinação própria de cabeça, rosto e uniforme.</p><button type="button" onClick={onDone} disabled={players.length < 1} className="inline-flex items-center justify-center gap-2 border-2 border-ink bg-carmim px-5 py-4 font-mono text-[10px] font-bold uppercase tracking-widest text-white shadow-[4px_4px_0_#181818] disabled:cursor-not-allowed disabled:opacity-40">Ver elenco ({players.length}) <ArrowLeft className="rotate-180" size={15}/></button></div>

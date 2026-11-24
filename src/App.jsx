@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
-import { Search, Users, Goal, Footprints, Shield, Trophy, Dices, UserPlus, CalendarCheck, ShieldCheck, Copy, Share2, Trash2 } from 'lucide-react'
+import { Search, Users, Goal, Footprints, Shield, Trophy, Dices, UserPlus, CalendarCheck, ShieldCheck, Copy, Share2, Trash2, Award } from 'lucide-react'
 import MatchScreen from './MatchScreen'
 import TeamGenerator from './TeamGenerator'
 import ClubsScreen from './ClubsScreen'
@@ -9,7 +9,7 @@ import TournamentFormat from './TournamentFormat'
 import AuthGate from './AuthGate'
 
 
-function PlayerList({ players, teams, onGenerate, onNavigate, onRegister, onDeletePlayer }) {
+function PlayerList({ players, teams, onGenerate, onNavigate, onRegister, onDeletePlayer, onUpdatePlayerRank }) {
   const [search, setSearch] = useState('')
   const filteredPlayers = useMemo(() => players.filter(player => player.name.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))), [players, search])
   // A composição confirmada dos clubes é a fonte oficial da associação jogador-clube.
@@ -59,16 +59,35 @@ function PlayerList({ players, teams, onGenerate, onNavigate, onRegister, onDele
                 <td className="px-3 py-3 text-center font-mono text-sm font-bold tabular-nums">{player.goals || 0}</td>
                 <td className="px-3 py-3 text-center font-mono text-sm font-bold tabular-nums">{player.assists || 0}</td>
                 <td className="px-3 py-3 text-center font-mono text-sm font-bold tabular-nums">{player.matches || 0}</td>
-                <td className="px-3 py-3 text-center">
-  <button
-    type="button"
-    onClick={() => onDeletePlayer(player)}
-    title={`Excluir ${player.name}`}
-    aria-label={`Excluir ${player.name}`}
-    className="inline-flex items-center justify-center border border-carmim/40 p-2 text-carmim transition hover:bg-carmim hover:text-white"
-  >
-    <Trash2 size={16} />
-  </button>
+<td className="px-3 py-3 text-center">
+  <div className="flex items-center justify-center gap-2">
+    <label className="inline-flex items-center gap-1 border border-ink/25 bg-white px-2 py-2" title="Classificação do jogador">
+      <Award size={15} className="text-ink/60" />
+      <select
+        value={player.player_rank || 'B'}
+        onChange={event => onUpdatePlayerRank(player, event.target.value)}
+        aria-label={`Classificação de ${player.name}`}
+        className="w-12 bg-transparent font-mono text-xs font-bold outline-none"
+      >
+        <option value="S">S</option>
+        <option value="A">A</option>
+        <option value="B">B</option>
+        <option value="C">C</option>
+      </select>
+    </label>
+
+    <button
+      type="button"
+      onClick={() => onDeletePlayer(player)}
+      title={`Excluir ${player.name}`}
+      aria-label={`Excluir ${player.name}`}
+      className="inline-flex items-center justify-center border border-carmim/40 p-2 text-carmim transition hover:bg-carmim hover:text-white"
+    >
+      <Trash2 size={16} />
+    </button>
+  </div>
+
+
 </td>
               </tr>
             }) : <tr><td colSpan={6} className="px-4 py-12 text-center font-serif text-lg italic text-ink/55">Nenhum jogador cadastrado ainda. Utilize o cadastro individual para adicionar participantes.</td></tr>}
@@ -165,7 +184,7 @@ function PeladaApp({ user, championship, signOut }) {
 
       const { data: registeredPlayers, error: playersError } = await supabase
         .from('players')
-        .select('id, participant_user_id, name, avatar, goals, assists, matches, club_id')
+        .select('id, participant_user_id, name, avatar, goals, assists, matches, club_id, player_rank')
         .eq('championship_id', championship.id)
 
       if (playersError) {
@@ -220,7 +239,7 @@ function PeladaApp({ user, championship, signOut }) {
         async () => {
           const { data, error } = await supabase
             .from('players')
-            .select('id, participant_user_id, name, avatar, goals, assists, matches, club_id')
+            .select('id, participant_user_id, name, avatar, goals, assists, matches, club_id, player_rank')
             .eq('championship_id', championship.id)
             .not('participant_user_id', 'is', null)
 
@@ -272,9 +291,35 @@ function PeladaApp({ user, championship, signOut }) {
     return () => window.clearTimeout(timer)
   }, [players, teams, teamMaxPlayers, competitionFormat, matchState, screen, loadingData, loadError, championship.id])
 
-  function addPlayer(name, avatar) {
-    setPlayers(old => [...old, { id: `player-${Date.now()}-${Math.random().toString(36).slice(2,8)}`, name, avatar, goals: 0, assists: 0, matches: 0, team: null }])
+ function addPlayer(name, avatar) {
+  setPlayers(old => [...old, { id: `player-${Date.now()}-${Math.random().toString(36).slice(2,8)}`, name, avatar, goals: 0, assists: 0, matches: 0, player_rank: 'B', team: null }])
+}
+  async function updatePlayerRank(player, rank) {
+  const validRanks = ['S', 'A', 'B', 'C']
+  if (!validRanks.includes(rank)) return
+
+  const isDatabasePlayer =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(player.id)
+
+  if (isDatabasePlayer) {
+    const { error } = await supabase
+      .from('players')
+      .update({ player_rank: rank })
+      .eq('id', player.id)
+      .eq('championship_id', championship.id)
+
+    if (error) {
+      window.alert(`Não foi possível salvar a classificação: ${error.message}`)
+      return
+    }
   }
+
+  setPlayers(old =>
+    old.map(p =>
+      p.id === player.id ? { ...p, player_rank: rank } : p
+    )
+  )
+}
 
   async function removePlayer(player) {
   const confirmed = window.confirm(
@@ -485,10 +530,10 @@ function PeladaApp({ user, championship, signOut }) {
   if (screen === 'registration') content = <PlayerRegistration players={players} onAdd={addPlayer} onDone={backToList} />
   else if (screen === 'generate') content = <TeamGenerator players={players} confirmedTeams={teams} initialMaxPlayers={teamMaxPlayers} onBack={backToList} onConfirm={confirmTeams} />
   else if (screen === 'format') content = <TournamentFormat onBack={() => setScreen('generate')} onContinue={confirmFormat} />
-  else if (screen === 'clubs') content = teams.length ? <ClubsScreen teams={teams} format={competitionFormat} onBack={backToList} onMatches={() => setScreen(competitionFormat === 'rei-da-quadra' ? 'matches' : 'knockout-pending')} /> : <PlayerList players={players} teams={teams} onDeletePlayer={removePlayer} onGenerate={() => setScreen('generate')} onRegister={() => setScreen('registration')} onNavigate={setScreen} />
+  else if (screen === 'clubs') content = teams.length ? <ClubsScreen teams={teams} format={competitionFormat} onBack={backToList} onMatches={() => setScreen(competitionFormat === 'rei-da-quadra' ? 'matches' : 'knockout-pending')} /> : <PlayerList players={players} teams={teams} onDeletePlayer={removePlayer} onGenerate={() => setScreen('generate')} onRegister={() => setScreen('registration')} onNavigate={setScreen} onUpdatePlayerRank={updatePlayerRank}/>
   else if (screen === 'matches') content = teams.length >= 2 ? <MatchScreen key={teams.map(t => `${t.id}:${t.players.join(',')}`).join('|')} teams={teams} initialState={matchState} onStateChange={setMatchState} onBack={() => setScreen('clubs')} onMatchCompleted={updatePlayerStats} /> : <main className="mx-auto max-w-3xl p-8"><p className="font-display text-3xl uppercase">Nenhum clube confirmado</p><p className="my-3 font-serif italic">Gere e confirme as equipes antes de iniciar os confrontos.</p><button onClick={() => setScreen('generate')} className="border-2 border-ink bg-pine px-4 py-3 font-mono text-xs font-bold uppercase text-white">Gerar times</button></main>
   else if (screen === 'knockout-pending') content = <main className="mx-auto min-h-screen max-w-3xl px-4 py-12"><div className="border-y-2 border-ink py-2 font-mono text-[10px] uppercase tracking-widest">Central da pelada · Formato selecionado</div><div className="mt-10 border-2 border-ink bg-white/60 p-6 shadow-[5px_5px_0_#181818]"><p className="font-mono text-[10px] uppercase tracking-widest text-carmim">Mata-mata</p><h1 className="mt-2 font-display text-4xl uppercase">Formato confirmado</h1><p className="mt-4 font-serif text-lg italic text-ink/65">As equipes estão prontas. A organização dos confrontos eliminatórios será conectada em uma próxima etapa, sem utilizar as regras do Rei da Quadra.</p><button onClick={() => setScreen('clubs')} className="mt-7 border-2 border-ink bg-ink px-5 py-3 font-mono text-[10px] font-bold uppercase tracking-widest text-white">Voltar aos clubes</button></div></main>
-  else content = <PlayerList players={players} teams={teams} onDeletePlayer={removePlayer} onGenerate={() => setScreen('generate')} onRegister={() => setScreen('registration')} onNavigate={setScreen} />
+  else content = <PlayerList players={players} teams={teams} onDeletePlayer={removePlayer} onGenerate={() => setScreen('generate')} onRegister={() => setScreen('registration')} onNavigate={setScreen} onUpdatePlayerRank={updatePlayerRank} />
 
   const navItems = [
     { id: 'players', label: 'Central de jogadores', shortLabel: 'Jogadores', icon: Users },

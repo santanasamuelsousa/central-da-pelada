@@ -155,19 +155,19 @@ export default function PlayerRegistration({
 }
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-4xl px-4 py-8 sm:px-8 sm:py-12">
+    <main className="mx-auto min-h-screen w-full max-w-4xl px-3 py-5 sm:px-6 sm:py-8 lg:px-8 lg:py-12">
       <header className="mb-8">
-        <div className="flex items-center justify-between border-y-2 border-ink py-2 font-mono text-[10px] uppercase tracking-[.22em]"><span>Central da pelada · Inscrição</span><span>Cadastro individual</span></div>
+        <div className="flex flex-col gap-1 border-y-2 border-ink py-2 font-mono text-[9px] uppercase tracking-[.15em] sm:flex-row sm:items-center sm:justify-between sm:text-[10px] sm:tracking-[.22em]"><span>Central da pelada · Inscrição</span><span>Cadastro individual</span></div>
         {onBack && <button onClick={onBack} className="mt-5 inline-flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-widest text-ink/60 hover:text-ink"><ArrowLeft size={15} /> Voltar ao elenco</button>}
-        <div className="mt-7"><p className="mb-2 font-mono text-[10px] uppercase tracking-[.25em] text-ink/55">Registro de participante</p><h1 className="font-display text-4xl uppercase leading-[.95] sm:text-6xl">Monte seu<br />jogador</h1><p className="mt-3 font-serif text-xl italic text-ink/70">Misture as peças e crie seu personagem da pelada.</p></div>
+        <div className="mt-7"><p className="mb-2 font-mono text-[10px] uppercase tracking-[.25em] text-ink/55">Registro de participante</p><h1 className="font-display text-4xl uppercase leading-[.95] sm:text-5xl lg:text-6xl">Monte seu<br />jogador</h1><p className="mt-3 font-serif text-xl italic text-ink/70">Misture as peças e crie seu personagem da pelada.</p></div>
       </header>
 
-      <form onSubmit={submit} className="border-2 border-ink bg-white/70 p-5 shadow-[5px_5px_0_#181818] sm:p-8">
+      <form onSubmit={submit} className="min-w-0 border-2 border-ink bg-white/70 p-3 shadow-[3px_3px_0_#181818] sm:p-6 sm:shadow-[5px_5px_0_#181818] lg:p-8">
         <div className="mb-6 flex items-center gap-3 border-b border-ink/20 pb-4"><UserPlus size={21}/><div><h2 className="font-display text-xl uppercase">Sua identificação</h2><p className="font-mono text-[9px] uppercase tracking-wider text-ink/50">Monte o visual em três etapas</p></div></div>
 
         <div className="grid gap-7 md:grid-cols-[minmax(0,1fr)_250px] md:items-start">
           <section>
-            <div className="grid grid-cols-3 gap-2">
+           <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
               {TABS.map(tab => { const Icon = tab.icon; const active = activePart === tab.id; return <button key={tab.id} type="button" onClick={() => setActivePart(tab.id)} className={`flex min-h-[76px] flex-col items-center justify-center gap-2 border-2 px-2 py-3 font-mono text-[9px] font-bold uppercase tracking-wide transition ${active ? 'border-ink bg-[#E5E2DC] shadow-[3px_3px_0_#181818]' : 'border-ink/25 bg-white hover:border-ink/70'}`}><Icon size={20}/>{tab.label}</button> })}
             </div>
             <div className="mt-5 border-2 border-ink bg-[#F2E3B8]/50 p-4 sm:p-5">
@@ -184,8 +184,8 @@ export default function PlayerRegistration({
 
           <aside className="order-first md:order-none">
             <p className="mb-3 text-center font-mono text-[10px] font-bold uppercase tracking-widest">Prévia do personagem</p>
-            <div className="mx-auto max-w-[230px] border-[3px] border-ink bg-[#F2E3B8] p-2 shadow-[5px_5px_0_#181818]"><img src={preview} alt="Prévia do avatar personalizado" className="block aspect-[6/7] w-full object-contain"/></div>
-            <div className="mt-4 space-y-2">{TABS.map(tab => <div key={tab.id} className="flex items-center justify-between border-b border-ink/15 pb-2 font-mono text-[9px] uppercase"><span className="text-ink/50">{tab.label}</span><span className="font-bold">{PARTS[tab.id][selection[tab.id]].label}</span></div>)}</div>
+           <div className="mx-auto w-full max-w-[190px] border-[3px] border-ink bg-[#F2E3B8] p-1.5 shadow-[3px_3px_0_#181818] sm:max-w-[230px] sm:p-2 sm:shadow-[5px_5px_0_#181818]"><img src={preview} alt="Prévia do avatar personalizado" className="block aspect-[6/7] w-full object-contain"/></div>
+            <div className="mt-4 space-y-2">{TABS.map(tab => <div key={tab.id} className="flex min-w-0 items-start justify-between gap-2 border-b border-ink/15 pb-2 font-mono text-[9px] uppercase"><span className="text-ink/50">{tab.label}</span><span className="font-bold">{PARTS[tab.id][selection[tab.id]].label}</span></div>)}</div>
           </aside>
         </div>
 

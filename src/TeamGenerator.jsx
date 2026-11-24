@@ -3,8 +3,8 @@ import { ArrowLeft, Dices, Shield, Users, Check, RefreshCw, Pencil } from 'lucid
 
 const COLORS = ['bg-pine', 'bg-carmim', 'bg-amber-700', 'bg-sky-800', 'bg-violet-800', 'bg-stone-700', 'bg-emerald-800', 'bg-orange-700']
 const CRESTS = ['🛡️', '⚽', '🦅', '🐺', '🦁', '🔥', '⭐', '🏆', '🐂', '🐍', '🦈', '🐆']
-const NAMES = ['ATLÉTICO', 'UNIÃO', 'REAL', 'INDEPENDENTE', 'NACIONAL', 'VILA NOVA', 'OPERÁRIO', 'ESTRELA', 'GUERREIROS', 'CENTRAL', 'FORÇA', 'FÊNIX', 'LENDÁRIOS', 'AURORA', 'OLÍMPIA', 'EXPRESSO']
-const SUFFIXES = ['FC', 'EC', 'CLUBE', 'SPORT', 'UNITED', '']
+const NAMES = ['ATLÉTICO','VASCO','ATLÉTICO','UNIÃO', 'REAL', 'INDEPENDENTE', 'NACIONAL', 'VILA NOVA', 'OPERÁRIO', 'ESTRELA', 'GUERREIROS', 'CENTRAL', 'FORÇA', 'FÊNIX', 'LENDÁRIOS', 'AURORA', 'OLÍMPIA', 'EXPRESSO']
+const SUFFIXES = ['FC', 'EC', 'CLUBE', 'SPORT', 'UNITED', 'FÉ', 'TIME', 'DO POVO', 'DO BAIRRO', 'DO QUARTO', 'DO CAMPO', 'DO GINÁSIO', 'DO PARQUE', 'DO JARDIM', 'DA VILA', 'DA CIDADE']
 
 function shuffle(items) {
   const result = [...items]

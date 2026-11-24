@@ -16,6 +16,11 @@ const PARTS = {
     { label: 'Moicano', skin: '#D6A17D', hair: '#27201D', accessory: 'mohawk' },
     { label: 'Capacete', skin: '#B87955', hair: '#34251F', accessory: 'helmet' },
     { label: 'Tranças', skin: '#8E5B43', hair: '#201714', accessory: 'braids' },
+    { label: 'Amarelo Simpsons', skin: '#FFD90F', hair: 'none', accessory: '' },
+    { label: 'Chapéu de palhaço', skin: '#E7B98F', hair: 'none', accessory: 'clown' },
+    { label: 'Cabelo do Naruto', skin: '#E7B98F', hair: 'none', accessory: 'naruto' },
+    { label: 'Cabelo do Goku', skin: '#C98255', hair: 'none', accessory: 'goku' },
+
   ],
   face: [
     { label: 'Sorriso maroto', eyes: 'normal', mouth: 'smile', beard: '' },
@@ -28,6 +33,8 @@ const PARTS = {
     { label: 'Grito de gol', eyes: 'wide', mouth: 'shout', beard: '' },
     { label: 'Sobrancelha brava', eyes: 'angry', mouth: 'flat', beard: 'stubble' },
     { label: 'Óculos de juiz', eyes: 'glasses', mouth: 'smile', beard: '' },
+    { label: 'Palhaço', eyes: 'normal', mouth: 'smile', beard: 'clown' },
+    { label: 'Baby Yoda', eyes: 'wide', mouth: 'smile', beard: 'yoda' },
   ],
   body: [
     { label: 'Listrado clássico', shirt: '#C81E1E', trim: '#F4E9D7', stripe: 'vertical' },
@@ -41,6 +48,9 @@ const PARTS = {
     { label: 'Preto e branco', shirt: '#292929', trim: '#FFFFFF', stripe: 'vertical' },
     { label: 'Camisa de treino', shirt: '#E8E2D6', trim: '#333333', stripe: 'horizontal' },
     { label: 'Terno do presidente', shirt: '#252525', trim: '#F7F1E7', stripe: 'none', suit: true },
+    { label: 'Túnica bíblica', shirt: '#D8C7A3', trim: '#8B6B45', stripe: 'none', biblical: true },
+    { label: 'Armadura medieval', shirt: '#9CA3AF', trim: '#E5E7EB', stripe: 'none', armor: true },
+    { label: 'Retrô anos 90', shirt: '#153E8A', trim: '#F4D12E', stripe: 'horizontal', retro: true },
   ],
 }
 
@@ -65,6 +75,9 @@ function makeAvatarSvg(selection) {
     beret: '<path d="M57 69 Q62 28 117 27 Q164 24 180 62 Q140 55 103 70Z" fill="#7D263B" stroke="#241C18" stroke-width="5"/><path d="M118 28 Q126 17 137 21" fill="none" stroke="#241C18" stroke-width="5" stroke-linecap="round"/>',
     viking: '<path d="M58 77 Q58 22 120 20 Q182 22 182 77 L169 83 L71 83Z" fill="#AEB7B5" stroke="#241C18" stroke-width="6"/><path d="M72 52 Q38 20 31 3 Q68 8 83 43 M168 52 Q202 20 209 3 Q172 8 157 43" fill="#F4E9D7" stroke="#241C18" stroke-width="6" stroke-linejoin="round"/><path d="M66 69 L174 69" stroke="#C81E1E" stroke-width="8"/>',
     braids: '<path d="M66 66 Q48 105 65 127 M78 61 Q62 107 80 133 M163 65 Q185 104 169 129 M151 61 Q169 107 153 134" fill="none" stroke="#201714" stroke-width="11" stroke-linecap="round"/>',
+    clown: '<path d="M85 58 L120 5 L155 58Z" fill="#C81E1E" stroke="#241C18" stroke-width="5"/><circle cx="120" cy="12" r="9" fill="#F4D12E"/><circle cx="99" cy="39" r="7" fill="#FFFFFF"/><circle cx="141" cy="39" r="7" fill="#2457A6"/>',
+naruto: '<path d="M66 76 L48 42 L80 55 L75 18 L105 48 L120 8 L132 48 L164 18 L158 57 L192 39 L170 80Z" fill="#F2C62D" stroke="#241C18" stroke-width="5"/>',
+goku: '<path d="M65 77 L42 38 L83 54 L72 8 L110 43 L120 0 L136 43 L174 8 L159 55 L199 37 L174 83Z" fill="#211B18" stroke="#241C18" stroke-width="5"/>',
   }[h.accessory] || ''
   const eyes = {
     normal: '<ellipse cx="94" cy="91" rx="7" ry="10" fill="#211B18"/><ellipse cx="145" cy="91" rx="7" ry="10" fill="#211B18"/>',
@@ -83,8 +96,27 @@ function makeAvatarSvg(selection) {
     buck: '<path d="M100 126 Q120 142 143 126 L141 144 L103 144Z" fill="white" stroke="#6F2721" stroke-width="4"/><path d="M121 128 L121 143" stroke="#6F2721" stroke-width="3"/>',
     shout: '<ellipse cx="120" cy="133" rx="20" ry="23" fill="#64221E"/><ellipse cx="120" cy="145" rx="10" ry="5" fill="#E65D76"/>',
   }[f.mouth]
-  const beard = f.beard === 'mustache' ? '<path d="M91 117 Q105 108 119 119 Q133 108 149 117 Q145 132 121 126 Q96 134 91 117Z" fill="#30221D"/>' : f.beard === 'beard' ? '<path d="M77 119 Q84 168 120 172 Q158 165 164 119 Q148 139 120 137 Q91 139 77 119Z" fill="#30221D"/>' : f.beard === 'stubble' ? '<path d="M82 125 Q92 163 120 164 Q150 162 159 125" fill="none" stroke="#49332B" stroke-width="7" stroke-dasharray="2 7"/>' : ''
-  const suitDetails = b.suit ? '<path d="M108 184 L120 199 L132 184 L132 272 L108 272Z" fill="#F7F1E7"/><path d="M91 178 L120 207 L105 225 L82 185Z" fill="#F7F1E7" stroke="#241C18" stroke-width="4"/><path d="M150 178 L120 207 L135 225 L159 185Z" fill="#F7F1E7" stroke="#241C18" stroke-width="4"/><path d="M120 205 L111 219 L120 267 L129 219Z" fill="#C81E1E" stroke="#241C18" stroke-width="3"/><circle cx="120" cy="238" r="3" fill="#D9AE45"/>' : ''
+ const beard =
+  f.beard === 'mustache'
+    ? '<path d="M91 117 Q105 108 119 119 Q133 108 149 117 Q145 132 121 126 Q96 134 91 117Z" fill="#30221D"/>'
+    : f.beard === 'beard'
+      ? '<path d="M77 119 Q84 168 120 172 Q158 165 164 119 Q148 139 120 137 Q91 139 77 119Z" fill="#30221D"/>'
+      : f.beard === 'stubble'
+        ? '<path d="M82 125 Q92 163 120 164 Q150 162 159 125" fill="none" stroke="#49332B" stroke-width="7" stroke-dasharray="2 7"/>'
+        : f.beard === 'clown'
+          ? '<circle cx="120" cy="111" r="13" fill="#E32636" stroke="#8B0000" stroke-width="3"/><path d="M75 91 Q55 70 75 65 Q91 61 91 82 M165 91 Q185 70 165 65 Q149 61 149 82" fill="none" stroke="#FFFFFF" stroke-width="9"/><path d="M91 132 Q120 170 149 132" fill="none" stroke="#C81E1E" stroke-width="10" stroke-linecap="round"/>'
+          : f.beard === 'yoda'
+            ? '<path d="M62 91 Q12 47 8 96 Q23 125 65 119Z M178 91 Q228 47 232 96 Q217 125 175 119Z" fill="#83A95B" stroke="#405D32" stroke-width="5"/>'
+            : ''
+  const suitDetails = b.suit
+  ? '<path d="M108 184 L120 199 L132 184 L132 272 L108 272Z" fill="#F7F1E7"/><path d="M91 178 L120 207 L105 225 L82 185Z" fill="#F7F1E7" stroke="#241C18" stroke-width="4"/><path d="M150 178 L120 207 L135 225 L159 185Z" fill="#F7F1E7" stroke="#241C18" stroke-width="4"/><path d="M120 205 L111 219 L120 267 L129 219Z" fill="#C81E1E" stroke="#241C18" stroke-width="3"/><circle cx="120" cy="238" r="3" fill="#D9AE45"/>'
+  : b.biblical
+    ? '<path d="M91 178 L120 207 L150 178 L181 280 L59 280Z" fill="#D8C7A3" stroke="#8B6B45" stroke-width="5"/><path d="M120 207 L120 280 M92 222 L148 222" stroke="#8B6B45" stroke-width="4"/><path d="M103 183 L120 207 L137 183" fill="none" stroke="#8B6B45" stroke-width="5"/>'
+    : b.armor
+      ? '<path d="M91 178 L120 207 L150 178 L181 280 L59 280Z" fill="#9CA3AF" stroke="#374151" stroke-width="6"/><path d="M120 207 L120 280 M75 222 L165 222 M91 178 L75 222 M150 178 L165 222" stroke="#E5E7EB" stroke-width="7"/><path d="M120 210 L108 229 L120 249 L132 229Z" fill="#C81E1E" stroke="#374151" stroke-width="3"/>'
+      : b.retro
+        ? '<path d="M91 178 L120 207 L150 178 L181 280 L59 280Z" fill="#153E8A" stroke="#241C18" stroke-width="4"/><path d="M91 178 L120 207 L150 178" fill="none" stroke="#F4D12E" stroke-width="9"/><path d="M65 224 Q120 239 175 224 L175 242 Q120 257 65 242Z" fill="#F4D12E"/><path d="M105 188 L120 207 L135 188" fill="none" stroke="white" stroke-width="5"/>'
+        : ''
   const shirtStripe = b.stripe === 'vertical' ? `<path d="M93 178 L109 178 L117 272 L99 272Z M132 178 L148 178 L141 272 L124 272Z" fill="${b.trim}" opacity=".9"/>` : b.stripe === 'horizontal' ? `<path d="M48 218 Q120 230 192 218 L192 236 Q120 248 48 236Z" fill="${b.trim}"/>` : ''
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 280"><rect width="240" height="280" rx="18" fill="#F2E3B8"/><circle cx="120" cy="112" r="91" fill="#E5D2A8"/><path d="M39 280 Q42 185 91 177 L120 190 L150 177 Q199 185 202 280Z" fill="${b.shirt}" stroke="#241C18" stroke-width="7"/><path d="M91 178 L120 207 L150 178" fill="none" stroke="${b.trim}" stroke-width="10"/>${shirtStripe}${suitDetails}<path d="M90 173 L90 190 M150 173 L150 190" stroke="${b.trim}" stroke-width="8"/><path d="M103 159 L103 190 L120 207 L137 190 L137 159Z" fill="${h.skin}"/><ellipse cx="120" cy="101" rx="65" ry="76" fill="${h.skin}" stroke="#241C18" stroke-width="5"/><ellipse cx="54" cy="108" rx="12" ry="19" fill="${h.skin}" stroke="#241C18" stroke-width="4"/><ellipse cx="186" cy="108" rx="12" ry="19" fill="${h.skin}" stroke="#241C18" stroke-width="4"/>${hair}${accessories}<path d="M78 77 Q94 66 108 76 M132 76 Q148 66 163 77" fill="none" stroke="#30221D" stroke-width="6" stroke-linecap="round"/>${eyes}<path d="M116 99 Q107 116 119 118" fill="none" stroke="#A65E46" stroke-width="4" stroke-linecap="round"/>${beard}${mouth}<path d="M47 222 Q23 226 19 260 M193 222 Q217 226 221 260" fill="none" stroke="#241C18" stroke-width="15" stroke-linecap="round"/><path d="M23 261 L43 261 M197 261 L217 261" stroke="${b.trim}" stroke-width="8" stroke-linecap="round"/></svg>`
 }

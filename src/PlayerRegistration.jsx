@@ -133,6 +133,7 @@ export default function PlayerRegistration({
   allowDuplicateNames = false,
 }) {
   const [name, setName] = useState('')
+  const [isGoalkeeper, setIsGoalkeeper] = useState(false)
   const [activePart, setActivePart] = useState('head')
   const [selection, setSelection] = useState({ head: 0, face: 0, body: 0 })
   const [error, setError] = useState('')
@@ -173,9 +174,10 @@ export default function PlayerRegistration({
   setError('')
 
   try {
-    await onAdd(cleanName, preview)
+    await onAdd(cleanName, preview, isGoalkeeper)
 
     setName('')
+    setIsGoalkeeper(false)
     setSelection({ head: 0, face: 0, body: 0 })
     setActivePart('head')
     onDone?.()
@@ -212,6 +214,23 @@ export default function PlayerRegistration({
               <div className="mt-4 flex flex-wrap justify-center gap-2">{selectedPart.map((option, index) => <button key={option.label} type="button" onClick={() => setSelection(current => ({ ...current, [activePart]: index }))} aria-label={option.label} title={option.label} className={`h-3 w-3 rounded-full border border-ink ${selectedIndex === index ? 'scale-125 bg-carmim ring-2 ring-carmim/20' : 'bg-white'}`}/>)}</div>
             </div>
             <div className="mt-5"><label htmlFor="player-name" className="mb-2 block font-mono text-[10px] font-bold uppercase tracking-widest">Nome do jogador</label><input id="player-name" autoFocus value={name} onChange={event => { setName(event.target.value); setError('') }} placeholder="Digite seu nome..." maxLength={32} className="w-full border-2 border-ink bg-white px-4 py-4 font-mono text-sm outline-none focus:shadow-[3px_3px_0_#181818]"/></div>
+            <div className="mt-4 flex items-center gap-3 border-2 border-ink bg-[#F2E3B8]/40 p-4">
+  <input
+    id="player-goalkeeper"
+    type="checkbox"
+    checked={isGoalkeeper}
+    onChange={event => setIsGoalkeeper(event.target.checked)}
+    className="h-5 w-5 accent-pine"
+  />
+  <label htmlFor="player-goalkeeper" className="cursor-pointer">
+    <span className="block font-mono text-[10px] font-bold uppercase tracking-widest">
+      É goleiro
+    </span>
+    <span className="mt-1 block font-serif text-sm italic text-ink/60">
+      Marque esta opção se o jogador atua como goleiro.
+    </span>
+  </label>
+</div>
           </section>
 
           <aside className="order-first md:order-none">

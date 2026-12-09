@@ -41,7 +41,7 @@ const [checkingRegistration, setCheckingRegistration] = useState(true)
 
     const { data, error: playersError } = await supabase
       .from('players')
-      .select('id, participant_user_id, name, avatar, goals, assists, matches, club_id')
+      .select('id, participant_user_id, name, avatar, goals, assists, matches, club_id, is_goalkeeper')
       .eq('championship_id', championship.id)
 
     if (playersError) {
@@ -61,16 +61,16 @@ const [checkingRegistration, setCheckingRegistration] = useState(true)
     setCheckingRegistration(false)
   }, [championship.id])
 
-  const handleGuestRegistration = useCallback(async (name, avatar) => {
-    const { data, error: registrationError } = await supabase.rpc(
-      'register_guest_player',
-      {
-        p_championship_id: championship.id,
-        p_name: name,
-        p_avatar: avatar,
-      }
-    )
-
+const handleGuestRegistration = useCallback(async (name, avatar, isGoalkeeper = false) => {
+  const { data, error: registrationError } = await supabase.rpc(
+    'register_guest_player',
+    {
+      p_championship_id: championship.id,
+      p_name: name,
+      p_avatar: avatar,
+      p_is_goalkeeper: isGoalkeeper,
+    }
+  )
     if (registrationError) {
       throw registrationError
     }

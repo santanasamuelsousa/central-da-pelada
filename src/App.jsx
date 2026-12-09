@@ -9,7 +9,7 @@ import TournamentFormat from './TournamentFormat'
 import AuthGate from './AuthGate'
 
 
-function PlayerList({ players, teams, onGenerate, onNavigate, onRegister, onDeletePlayer, onUpdatePlayerRank }) {
+function PlayerList({ players, teams, onGenerate, onNavigate, onRegister, onDeletePlayer, onUpdatePlayerRank, onUpdatePlayerGoalkeeper }) {
   const [search, setSearch] = useState('')
   const filteredPlayers = useMemo(() => players.filter(player => player.name.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))), [players, search])
   // A composição confirmada dos clubes é a fonte oficial da associação jogador-clube.
@@ -35,6 +35,7 @@ function PlayerList({ players, teams, onGenerate, onNavigate, onRegister, onDele
           <thead>
             <tr className="border-b-2 border-ink bg-[#E5E2DC]">
               <th scope="col" className="w-[34%] px-5 py-3 font-mono text-[10px] font-bold uppercase tracking-wider">Nome do jogador</th>
+              <th scope="col" className="px-3 py-3 text-center font-mono text-[10px] font-bold uppercase tracking-wider">Posição</th>
               <th scope="col" className="w-[28%] px-4 py-3 font-mono text-[10px] font-bold uppercase tracking-wider">Clube</th>
               <th scope="col" className="w-[12%] px-3 py-3 text-center font-mono text-[10px] font-bold uppercase tracking-wider">Gols</th>
               <th scope="col" className="w-[14%] px-3 py-3 text-center font-mono text-[10px] font-bold uppercase tracking-wider">Assistências</th>
@@ -55,6 +56,19 @@ function PlayerList({ players, teams, onGenerate, onNavigate, onRegister, onDele
                     </div>
                   </div>
                 </td>
+                <td className="px-3 py-3 text-center">
+  <select
+    value={player.is_goalkeeper ? 'goalkeeper' : 'line'}
+    onChange={event =>
+      onUpdatePlayerGoalkeeper(player, event.target.value === 'goalkeeper')
+    }
+    aria-label={`Posição de ${player.name}`}
+    className="border border-ink/25 bg-white px-2 py-2 font-mono text-[10px] font-bold uppercase outline-none"
+  >
+    <option value="line">Linha</option>
+    <option value="goalkeeper">Goleiro</option>
+  </select>
+</td>
                 <td className="px-4 py-3">{team ? <span className={`inline-block max-w-full truncate px-2 py-1 font-mono text-[9px] font-bold uppercase text-white ${team.color}`}>{team.name}</span> : <span className="font-mono text-xs text-ink/35">—</span>}</td>
                 <td className="px-3 py-3 text-center font-mono text-sm font-bold tabular-nums">{player.goals || 0}</td>
                 <td className="px-3 py-3 text-center font-mono text-sm font-bold tabular-nums">{player.assists || 0}</td>
@@ -184,7 +198,7 @@ function PeladaApp({ user, championship, signOut }) {
 
       const { data: registeredPlayers, error: playersError } = await supabase
         .from('players')
-        .select('id, participant_user_id, name, avatar, goals, assists, matches, club_id, player_rank')
+       .select('id, participant_user_id, name, avatar, goals, assists, matches, club_id, player_rank, is_goalkeeper')
         .eq('championship_id', championship.id)
 
       if (playersError) {
@@ -239,7 +253,7 @@ function PeladaApp({ user, championship, signOut }) {
         async () => {
           const { data, error } = await supabase
             .from('players')
-            .select('id, participant_user_id, name, avatar, goals, assists, matches, club_id, player_rank')
+           .select('id, participant_user_id, name, avatar, goals, assists, matches, club_id, player_rank, is_goalkeeper')
             .eq('championship_id', championship.id)
             .not('participant_user_id', 'is', null)
 
@@ -291,8 +305,18 @@ function PeladaApp({ user, championship, signOut }) {
     return () => window.clearTimeout(timer)
   }, [players, teams, teamMaxPlayers, competitionFormat, matchState, screen, loadingData, loadError, championship.id])
 
- function addPlayer(name, avatar) {
-  setPlayers(old => [...old, { id: `player-${Date.now()}-${Math.random().toString(36).slice(2,8)}`, name, avatar, goals: 0, assists: 0, matches: 0, player_rank: 'B', team: null }])
+function addPlayer(name, avatar, isGoalkeeper = false) {
+  setPlayers(old => [...old, {
+    id: `player-${Date.now()}-${Math.random().toString(36).slice(2,8)}`,
+    name,
+    avatar,
+    is_goalkeeper: isGoalkeeper,
+    goals: 0,
+    assists: 0,
+    matches: 0,
+    player_rank: 'B',
+    team: null
+  }])
 }
   async function updatePlayerRank(player, rank) {
   const validRanks = ['S', 'A', 'B', 'C']
@@ -317,6 +341,32 @@ function PeladaApp({ user, championship, signOut }) {
   setPlayers(old =>
     old.map(p =>
       p.id === player.id ? { ...p, player_rank: rank } : p
+    )
+  )
+}
+
+async function updatePlayerGoalkeeper(player, isGoalkeeper) {
+  const isDatabasePlayer =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(player.id)
+
+  if (isDatabasePlayer) {
+    const { error } = await supabase
+      .from('players')
+      .update({ is_goalkeeper: isGoalkeeper })
+      .eq('id', player.id)
+      .eq('championship_id', championship.id)
+
+    if (error) {
+      window.alert(`Não foi possível salvar a posição: ${error.message}`)
+      return
+    }
+  }
+
+  setPlayers(old =>
+    old.map(p =>
+      p.id === player.id
+        ? { ...p, is_goalkeeper: isGoalkeeper }
+        : p
     )
   )
 }
@@ -530,10 +580,10 @@ function PeladaApp({ user, championship, signOut }) {
   if (screen === 'registration') content = <PlayerRegistration players={players} onAdd={addPlayer} onDone={backToList} />
   else if (screen === 'generate') content = <TeamGenerator players={players} confirmedTeams={teams} initialMaxPlayers={teamMaxPlayers} onBack={backToList} onConfirm={confirmTeams} />
   else if (screen === 'format') content = <TournamentFormat onBack={() => setScreen('generate')} onContinue={confirmFormat} />
-  else if (screen === 'clubs') content = teams.length ? <ClubsScreen teams={teams} format={competitionFormat} onBack={backToList} onMatches={() => setScreen(competitionFormat === 'rei-da-quadra' ? 'matches' : 'knockout-pending')} /> : <PlayerList players={players} teams={teams} onDeletePlayer={removePlayer} onGenerate={() => setScreen('generate')} onRegister={() => setScreen('registration')} onNavigate={setScreen} onUpdatePlayerRank={updatePlayerRank}/>
+  else if (screen === 'clubs') content = teams.length ? <ClubsScreen teams={teams} format={competitionFormat} onBack={backToList} onMatches={() => setScreen(competitionFormat === 'rei-da-quadra' ? 'matches' : 'knockout-pending')} /> : <PlayerList players={players} teams={teams} onDeletePlayer={removePlayer} onGenerate={() => setScreen('generate')} onRegister={() => setScreen('registration')} onNavigate={setScreen} onUpdatePlayerRank={updatePlayerRank} onUpdatePlayerGoalkeeper={updatePlayerGoalkeeper}/>
   else if (screen === 'matches') content = teams.length >= 2 ? <MatchScreen key={teams.map(t => `${t.id}:${t.players.join(',')}`).join('|')} teams={teams} initialState={matchState} onStateChange={setMatchState} onBack={() => setScreen('clubs')} onMatchCompleted={updatePlayerStats} /> : <main className="mx-auto max-w-3xl p-8"><p className="font-display text-3xl uppercase">Nenhum clube confirmado</p><p className="my-3 font-serif italic">Gere e confirme as equipes antes de iniciar os confrontos.</p><button onClick={() => setScreen('generate')} className="border-2 border-ink bg-pine px-4 py-3 font-mono text-xs font-bold uppercase text-white">Gerar times</button></main>
   else if (screen === 'knockout-pending') content = <main className="mx-auto min-h-screen max-w-3xl px-4 py-12"><div className="border-y-2 border-ink py-2 font-mono text-[10px] uppercase tracking-widest">Central da pelada · Formato selecionado</div><div className="mt-10 border-2 border-ink bg-white/60 p-6 shadow-[5px_5px_0_#181818]"><p className="font-mono text-[10px] uppercase tracking-widest text-carmim">Mata-mata</p><h1 className="mt-2 font-display text-4xl uppercase">Formato confirmado</h1><p className="mt-4 font-serif text-lg italic text-ink/65">As equipes estão prontas. A organização dos confrontos eliminatórios será conectada em uma próxima etapa, sem utilizar as regras do Rei da Quadra.</p><button onClick={() => setScreen('clubs')} className="mt-7 border-2 border-ink bg-ink px-5 py-3 font-mono text-[10px] font-bold uppercase tracking-widest text-white">Voltar aos clubes</button></div></main>
-  else content = <PlayerList players={players} teams={teams} onDeletePlayer={removePlayer} onGenerate={() => setScreen('generate')} onRegister={() => setScreen('registration')} onNavigate={setScreen} onUpdatePlayerRank={updatePlayerRank} />
+  else content = <PlayerList players={players} teams={teams} onDeletePlayer={removePlayer} onGenerate={() => setScreen('generate')} onRegister={() => setScreen('registration')} onNavigate={setScreen} onUpdatePlayerRank={updatePlayerRank} onUpdatePlayerGoalkeeper={updatePlayerGoalkeeper} />
 
   const navItems = [
     { id: 'players', label: 'Central de jogadores', shortLabel: 'Jogadores', icon: Users },

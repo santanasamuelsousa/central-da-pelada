@@ -25,6 +25,7 @@ function makeName(used) {
   return fallback
 }
 
+
 function generateTeams(players, maxPlayers) {
   const rankPoints = { S: 4, A: 3, B: 2, C: 1 }
 
@@ -53,19 +54,49 @@ function generateTeams(players, maxPlayers) {
     team.capacity = base + (index < extra ? 1 : 0)
   })
 
-  // Distribui primeiro os jogadores S e A.
+  // Separa os goleiros dos jogadores de linha.
+  const goalkeepers = shuffle(
+    rankedPlayers.filter(player => player.is_goalkeeper === true)
+  )
+
+  // Distribui primeiro um goleiro por equipe, quando possível.
+  const teamsForGoalkeepers = shuffle(teams).slice(
+    0,
+    Math.min(goalkeepers.length, teams.length)
+  )
+
+  const assignedGoalkeepers = new Set()
+
+  teamsForGoalkeepers.forEach((team, index) => {
+    const goalkeeper = goalkeepers[index]
+
+    team.players.push(goalkeeper)
+    team.points += rankPoints[goalkeeper.player_rank]
+
+    assignedGoalkeepers.add(goalkeeper)
+  })
+
+  // Os demais jogadores, incluindo goleiros excedentes,
+  // entram na distribuição equilibrada por ranking.
+  const remainingPlayers = rankedPlayers.filter(
+    player => !assignedGoalkeepers.has(player)
+  )
+
   const priorityPlayers = [
-    ...shuffle(rankedPlayers.filter(p => p.player_rank === 'S')),
-    ...shuffle(rankedPlayers.filter(p => p.player_rank === 'A')),
+    ...shuffle(remainingPlayers.filter(p => p.player_rank === 'S')),
+    ...shuffle(remainingPlayers.filter(p => p.player_rank === 'A')),
   ]
 
-  // Distribui B e C depois.
   const otherPlayers = shuffle(
-    rankedPlayers.filter(p => p.player_rank === 'B' || p.player_rank === 'C')
+    remainingPlayers.filter(
+      p => p.player_rank === 'B' || p.player_rank === 'C'
+    )
   )
 
   function distribute(player, avoidRepeatedRank = false) {
-    const available = teams.filter(team => team.players.length < team.capacity)
+    const available = teams.filter(
+      team => team.players.length < team.capacity
+    )
 
     const withoutSameRank = available.filter(team =>
       !team.players.some(p => p.player_rank === player.player_rank)
@@ -75,8 +106,14 @@ function generateTeams(players, maxPlayers) {
       ? withoutSameRank
       : available
 
-    const lowestPoints = Math.min(...candidates.map(team => team.points))
-    const balanced = shuffle(candidates.filter(team => team.points === lowestPoints))
+    const lowestPoints = Math.min(
+      ...candidates.map(team => team.points)
+    )
+
+    const balanced = shuffle(
+      candidates.filter(team => team.points === lowestPoints)
+    )
+
     const selected = balanced[0]
 
     selected.players.push(player)
@@ -90,6 +127,7 @@ function generateTeams(players, maxPlayers) {
 
   return teams.map(team => {
     const { points, capacity, ...result } = team
+
     return {
       ...result,
       players: team.players.map(player => player.name),
@@ -97,6 +135,7 @@ function generateTeams(players, maxPlayers) {
     }
   })
 }
+
 export default function TeamGenerator({ players, confirmedTeams = [], initialMaxPlayers = 5, onBack, onConfirm }) {
   const hasConfirmedTeams = Array.isArray(confirmedTeams) && confirmedTeams.length > 0
   const [maxPlayers, setMaxPlayers] = useState(() => Math.max(2, Number(initialMaxPlayers) || 5))

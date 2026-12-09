@@ -20,6 +20,7 @@ const PARTS = {
     { label: 'Chapéu de palhaço', skin: '#E7B98F', hair: 'none', accessory: 'clown' },
     { label: 'Cabelo do Naruto', skin: '#E7B98F', hair: 'none', accessory: 'naruto' },
     { label: 'Cabelo do Goku', skin: '#C98255', hair: 'none', accessory: 'goku' },
+    { label: 'Chapéu do Chaves', skin: '#E8C29A', hair: '#51382A', accessory: 'chaves' },
 
   ],
   face: [
@@ -66,8 +67,7 @@ function makeAvatarSvg(selection) {
   const b = PARTS.body[selection.body]
   const hair = h.hair === 'none' ? '' : `<path d="M66 82 Q57 35 119 31 Q179 33 173 83 L158 67 Q128 49 88 70Z" fill="${h.hair}"/>`
   const accessories = {
-    cap: '<path d="M59 70 Q68 25 120 31 Q164 29 177 70 L151 68 Q120 55 85 72Z" fill="#C92727" stroke="#241C18" stroke-width="5"/><path d="M140 67 Q184 57 192 76 Q164 84 139 76Z" fill="#E6B52F" stroke="#241C18" stroke-width="4"/>',
-    straw: '<path d="M45 64 Q120 39 195 64 L187 78 Q119 65 53 79Z" fill="#D9AE45" stroke="#241C18" stroke-width="5"/><path d="M78 62 Q78 18 120 19 Q163 19 163 62Z" fill="#E8C86F" stroke="#241C18" stroke-width="5"/>',
+    chaves: '<path d="M67 68 Q62 45 82 31 Q99 20 120 20 Q141 20 158 31 Q178 45 173 68 Q148 57 120 57 Q92 57 67 68Z" fill="#287A3B" stroke="#241C18" stroke-width="5"/><path d="M76 45 Q120 25 164 45" fill="none" stroke="#F2D14B" stroke-width="8"/><path d="M68 64 Q120 48 172 64 L175 73 Q120 59 65 73Z" fill="#287A3B" stroke="#241C18" stroke-width="4"/><path d="M69 62 Q58 68 61 88 L69 101 Q79 91 80 73Z" fill="#287A3B" stroke="#241C18" stroke-width="4"/><path d="M171 62 Q182 68 179 88 L171 101 Q161 91 160 73Z" fill="#287A3B" stroke="#241C18" stroke-width="4"/>', straw: '<path d="M45 64 Q120 39 195 64 L187 78 Q119 65 53 79Z" fill="#D9AE45" stroke="#241C18" stroke-width="5"/><path d="M78 62 Q78 18 120 19 Q163 19 163 62Z" fill="#E8C86F" stroke="#241C18" stroke-width="5"/>',
     band: '<path d="M62 66 Q120 43 178 66 L176 82 Q120 63 64 83Z" fill="#C81E1E" stroke="#241C18" stroke-width="4"/>',
     mohawk: '<path d="M96 64 Q83 34 104 12 Q112 34 119 8 Q135 34 141 13 Q153 44 143 65Z" fill="#26201D" stroke="#241C18" stroke-width="3"/>',
     helmet: '<path d="M58 75 Q58 18 120 17 Q183 18 183 75 L169 82 L71 82Z" fill="#F2C62D" stroke="#241C18" stroke-width="6"/><path d="M65 68 L176 68" stroke="#C81E1E" stroke-width="9"/>',

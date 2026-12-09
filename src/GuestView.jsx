@@ -13,6 +13,7 @@ export default function GuestView({ championship, signOut }) {
 const [error, setError] = useState('')
 const [guestPlayers, setGuestPlayers] = useState([])
 const [registeredPlayer, setRegisteredPlayer] = useState(null)
+const [guestMode, setGuestMode] = useState('choice')
 const [checkingRegistration, setCheckingRegistration] = useState(true)
 
   const refresh = useCallback(async () => {
@@ -151,7 +152,50 @@ const standings = matchStats
       </div>
     )
   }
+if (guestMode === 'choice') {
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#E5E2DC] px-4 py-10">
+      <section className="w-full max-w-md border-2 border-ink bg-white/80 p-6 shadow-[6px_6px_0_#181818] sm:p-8">
+        <div className="mb-7 border-y-2 border-ink py-4">
+          <p className="font-mono text-[9px] uppercase tracking-widest text-ink/50">
+            Acesso de visitante
+          </p>
+          <h1 className="mt-2 font-display text-3xl uppercase">
+            {championship.name}
+          </h1>
+          <p className="mt-2 font-serif text-lg italic text-ink/65">
+            Como deseja acessar a pelada?
+          </p>
+        </div>
 
+        <div className="space-y-4">
+          <button
+            onClick={() => setGuestMode('view')}
+            className="flex w-full items-center justify-center gap-3 border-2 border-ink bg-pine px-5 py-5 font-mono text-xs font-bold uppercase text-white shadow-[4px_4px_0_#181818]"
+          >
+            <Trophy size={19} />
+            Ver campeonato
+          </button>
+
+          <button
+            onClick={() => setGuestMode('register')}
+            className="flex w-full items-center justify-center gap-3 border-2 border-ink bg-white px-5 py-5 font-mono text-xs font-bold uppercase shadow-[4px_4px_0_#181818]"
+          >
+            <Users size={19} />
+            Cadastrar jogador
+          </button>
+        </div>
+
+        <button
+          onClick={signOut}
+          className="mt-7 flex w-full items-center justify-center gap-2 border border-ink px-4 py-3 font-mono text-[10px] font-bold uppercase"
+        >
+          <LogOut size={14} /> Sair da sala
+        </button>
+      </section>
+    </main>
+  )
+}
   if (!registeredPlayer) {
     return (
       <div className="min-h-screen bg-[#E5E2DC] px-4 py-10">

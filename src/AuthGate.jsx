@@ -111,7 +111,15 @@ export default function AuthGate({ children }) {
   const [championshipLoading, setChampionshipLoading] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [guestChampionship, setGuestChampionship] = useState(null)
-  const roomCode = new URLSearchParams(window.location.search).get('sala')?.trim().toLowerCase() || ''
+  const roomCode = new URLSearchParams(window.location.search)
+  .get('sala')?.trim().toLowerCase() || ''
+
+useEffect(() => {
+  setGuestChampionship(null)
+}, [roomCode])
+  useEffect(() => {
+  setGuestChampionship(null)
+}, [roomCode])
 
   useEffect(() => {
     let alive = true

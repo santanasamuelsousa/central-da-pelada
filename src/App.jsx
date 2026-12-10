@@ -180,6 +180,7 @@ function PeladaApp({ user, championship, signOut }) {
   const [screen, setScreen] = useState('players')
   const [competitionFormat, setCompetitionFormat] = useState(null)
   const [matchState, setMatchState] = useState(null)
+  const [knockoutState, setKnockoutState] = useState(null)
   const [loadingData, setLoadingData] = useState(true)
   const [saveStatus, setSaveStatus] = useState('Carregando campeonato...')
   const [loadError, setLoadError] = useState('')
@@ -229,6 +230,7 @@ function PeladaApp({ user, championship, signOut }) {
           : 5
         setTeamMaxPlayers(Number(snapshot.teamMaxPlayers) || inferredLimit)
         setCompetitionFormat(snapshot.competitionFormat || null)
+        setKnockoutState(snapshot.knockoutState || null)
         setMatchState(snapshot.matchState || null)
         setScreen(snapshot.screen || 'players')
       }
@@ -285,7 +287,16 @@ function PeladaApp({ user, championship, signOut }) {
     if (loadingData || loadError) return
     setSaveStatus('Salvando...')
     const timer = window.setTimeout(async () => {
-      const snapshot = { version: 2, players, teams, teamMaxPlayers, competitionFormat, matchState, screen }
+      const snapshot = {
+  version: 2,
+  players,
+  teams,
+  teamMaxPlayers,
+  competitionFormat,
+  matchState,
+  knockoutState,
+  screen
+}
       const { data: existing, error: readError } = await supabase.from('tournament_state')
         .select('queue, current_match, holder_club_id, standings, rank_before')
         .eq('championship_id', championship.id).maybeSingle()
@@ -550,6 +561,7 @@ async function updatePlayerGoalkeeper(player, isGoalkeeper) {
     const playerTeams = new Map(nextTeams.flatMap(team => team.players.map(name => [name, team.id])))
     setPlayers(old => old.map(player => ({ ...player, team: playerTeams.get(player.name) ?? null })))
     setMatchState(null)
+    setKnockoutState(null)
     setScreen('format')
   }
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
 import { Search, Users, Goal, Footprints, Shield, Trophy, Dices, UserPlus, CalendarCheck, ShieldCheck, Copy, Share2, Trash2, Award } from 'lucide-react'
 import MatchScreen from './MatchScreen'
+import KnockoutScreen from './KnockoutScreen'
 import TeamGenerator from './TeamGenerator'
 import ClubsScreen from './ClubsScreen'
 import PlayerRegistration from './PlayerRegistration'
@@ -314,7 +315,7 @@ function PeladaApp({ user, championship, signOut }) {
       setSaveStatus(error ? `Falha ao salvar: ${error.message}` : 'Todas as alterações salvas')
     }, 700)
     return () => window.clearTimeout(timer)
-  }, [players, teams, teamMaxPlayers, competitionFormat, matchState, screen, loadingData, loadError, championship.id])
+  }, [players, teams, teamMaxPlayers, competitionFormat, matchState, knockoutState, screen, loadingData, loadError, championship.id])
 
 function addPlayer(name, avatar, isGoalkeeper = false) {
   setPlayers(old => [...old, {
@@ -592,10 +593,23 @@ async function updatePlayerGoalkeeper(player, isGoalkeeper) {
   if (screen === 'registration') content = <PlayerRegistration players={players} onAdd={addPlayer} onDone={backToList} />
   else if (screen === 'generate') content = <TeamGenerator players={players} confirmedTeams={teams} initialMaxPlayers={teamMaxPlayers} onBack={backToList} onConfirm={confirmTeams} />
   else if (screen === 'format') content = <TournamentFormat onBack={() => setScreen('generate')} onContinue={confirmFormat} />
-  else if (screen === 'clubs') content = teams.length ? <ClubsScreen teams={teams} format={competitionFormat} onBack={backToList} onMatches={() => setScreen(competitionFormat === 'rei-da-quadra' ? 'matches' : 'knockout-pending')} /> : <PlayerList players={players} teams={teams} onDeletePlayer={removePlayer} onGenerate={() => setScreen('generate')} onRegister={() => setScreen('registration')} onNavigate={setScreen} onUpdatePlayerRank={updatePlayerRank} onUpdatePlayerGoalkeeper={updatePlayerGoalkeeper}/>
+  else if (screen === 'clubs') content = teams.length ? <ClubsScreen teams={teams} format={competitionFormat} onBack={backToList} onMatches={() => setScreen(competitionFormat === 'rei-da-quadra' ? 'matches' : 'knockout')} /> : <PlayerList players={players} teams={teams} onDeletePlayer={removePlayer} onGenerate={() => setScreen('generate')} onRegister={() => setScreen('registration')} onNavigate={setScreen} onUpdatePlayerRank={updatePlayerRank} onUpdatePlayerGoalkeeper={updatePlayerGoalkeeper}/>
   else if (screen === 'matches') content = teams.length >= 2 ? <MatchScreen key={teams.map(t => `${t.id}:${t.players.join(',')}`).join('|')} teams={teams} initialState={matchState} onStateChange={setMatchState} onBack={() => setScreen('clubs')} onMatchCompleted={updatePlayerStats} /> : <main className="mx-auto max-w-3xl p-8"><p className="font-display text-3xl uppercase">Nenhum clube confirmado</p><p className="my-3 font-serif italic">Gere e confirme as equipes antes de iniciar os confrontos.</p><button onClick={() => setScreen('generate')} className="border-2 border-ink bg-pine px-4 py-3 font-mono text-xs font-bold uppercase text-white">Gerar times</button></main>
-  else if (screen === 'knockout-pending') content = <main className="mx-auto min-h-screen max-w-3xl px-4 py-12"><div className="border-y-2 border-ink py-2 font-mono text-[10px] uppercase tracking-widest">Central da pelada · Formato selecionado</div><div className="mt-10 border-2 border-ink bg-white/60 p-6 shadow-[5px_5px_0_#181818]"><p className="font-mono text-[10px] uppercase tracking-widest text-carmim">Mata-mata</p><h1 className="mt-2 font-display text-4xl uppercase">Formato confirmado</h1><p className="mt-4 font-serif text-lg italic text-ink/65">As equipes estão prontas. A organização dos confrontos eliminatórios será conectada em uma próxima etapa, sem utilizar as regras do Rei da Quadra.</p><button onClick={() => setScreen('clubs')} className="mt-7 border-2 border-ink bg-ink px-5 py-3 font-mono text-[10px] font-bold uppercase tracking-widest text-white">Voltar aos clubes</button></div></main>
-  else content = <PlayerList players={players} teams={teams} onDeletePlayer={removePlayer} onGenerate={() => setScreen('generate')} onRegister={() => setScreen('registration')} onNavigate={setScreen} onUpdatePlayerRank={updatePlayerRank} onUpdatePlayerGoalkeeper={updatePlayerGoalkeeper} />
+ else if (screen === 'knockout') content = teams.length >= 2
+  ? <KnockoutScreen
+      key={teams.map(t => `${t.id}:${t.players.join(',')}`).join('|')}
+      teams={teams}
+      initialState={knockoutState}
+      onStateChange={setKnockoutState}
+      onBack={() => setScreen('clubs')}
+      onMatchCompleted={updatePlayerStats}
+    />
+  : <main className="mx-auto max-w-3xl p-8">
+      <p className="font-display text-3xl uppercase">Nenhum clube confirmado</p>
+      <p className="my-3 font-serif italic">Gere e confirme as equipes antes de iniciar o campeonato.</p>
+      <button onClick={() => setScreen('generate')} className="border-2 border-ink bg-pine px-4 py-3 font-mono text-xs font-bold uppercase text-white">Gerar times</button>
+    </main>
+    else content = <PlayerList players={players} teams={teams} onDeletePlayer={removePlayer} onGenerate={() => setScreen('generate')} onRegister={() => setScreen('registration')} onNavigate={setScreen} onUpdatePlayerRank={updatePlayerRank} onUpdatePlayerGoalkeeper={updatePlayerGoalkeeper} />
 
   const navItems = [
     { id: 'players', label: 'Central de jogadores', shortLabel: 'Jogadores', icon: Users },
@@ -617,7 +631,7 @@ async function updatePlayerGoalkeeper(player, isGoalkeeper) {
     <nav aria-label="Navegação principal" style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 9999, background: '#E5E2DC', borderTop: '2px solid #181818', boxShadow: '0 -4px 14px rgba(24,24,24,.18)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
       <div className="mx-auto flex min-h-[68px] w-full max-w-5xl items-stretch overflow-x-auto overscroll-x-contain px-2 py-2 sm:px-4">
         {navItems.map(({ id, label, shortLabel, icon: Icon }) => {
-          const active = screen === id || (id === 'clubs' && screen === 'knockout-pending') || (id === 'generate' && screen === 'format')
+          const active = screen === id || (id === 'clubs' && screen === 'knockout') || (id === 'generate' && screen === 'format')
           return <button key={id} type="button" aria-label={label} aria-current={active ? 'page' : undefined} onClick={() => setScreen(id)} className={`flex min-w-[116px] flex-1 flex-row items-center justify-center gap-2 whitespace-nowrap border-r border-ink/10 px-3 py-2 font-mono text-[10px] font-bold uppercase tracking-tight transition last:border-r-0 sm:min-w-0 sm:px-4 sm:text-xs ${active ? 'bg-ink text-white' : 'text-ink/75 hover:bg-white/70'}`}>
             <Icon size={19} strokeWidth={active ? 2.5 : 1.8} className="shrink-0"/>
             <span className="whitespace-nowrap">{shortLabel}</span>

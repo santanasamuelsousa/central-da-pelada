@@ -113,6 +113,76 @@ export default function MatchScreen({ teams: suppliedTeams = INITIAL_TEAMS, init
 
   const standings = useMemo(() => teams.map(team => ({...team, ...stats[team.id], gd: stats[team.id].gf - stats[team.id].ga}))
     .sort((x,y) => y.points-x.points || y.gd-x.gd || y.gf-x.gf || y.wins-x.wins || x.name.localeCompare(y.name)), [teams, stats])
+      const currentFixture = fixtures.find(fixture => !fixture.completed) ?? null
+
+  const currentScore = {
+    A: currentFixture
+      ? goals.filter(goal => goal.fixtureId === currentFixture.id && goal.team === currentFixture.a).length
+      : 0,
+    B: currentFixture
+      ? goals.filter(goal => goal.fixtureId === currentFixture.id && goal.team === currentFixture.b).length
+      : 0,
+  }
+    function finishLeagueMatch() {
+    if (!currentFixture) return
+
+    const scoreA = currentScore.A
+    const scoreB = currentScore.B
+
+    const match = {
+      id: Date.now(),
+      fixtureId: currentFixture.id,
+      number: matches.length + 1,
+      a: currentFixture.a,
+      b: currentFixture.b,
+      scoreA,
+      scoreB,
+      goals: goals.filter(goal => goal.fixtureId === currentFixture.id),
+      draw: scoreA === scoreB,
+      winner: scoreA === scoreB
+        ? null
+        : scoreA > scoreB ? currentFixture.a : currentFixture.b,
+    }
+
+    setMatches(old => [...old, match])
+
+    setFixtures(old => old.map(fixture =>
+      fixture.id === currentFixture.id
+        ? { ...fixture, completed: true }
+        : fixture
+    ))
+
+    setStats(old => {
+      const next = { ...old }
+      next[match.a] = { ...old[match.a] }
+      next[match.b] = { ...old[match.b] }
+
+      next[match.a].played++
+      next[match.b].played++
+
+      next[match.a].gf += scoreA
+      next[match.a].ga += scoreB
+      next[match.b].gf += scoreB
+      next[match.b].ga += scoreA
+
+      if (scoreA === scoreB) {
+        next[match.a].draws++
+        next[match.b].draws++
+        next[match.a].points++
+        next[match.b].points++
+      } else {
+        const winner = match.winner
+        const loser = winner === match.a ? match.b : match.a
+        next[winner].wins++
+        next[winner].points += 3
+        next[loser].losses++
+      }
+
+      return next
+    })
+
+    setGoals(old => old.filter(goal => goal.fixtureId !== currentFixture.id))
+  }
 
   function saveGoal(goal) {
     setGoals(old => goal.id ? old.map(g => g.id === goal.id ? goal : g) : [...old, {...goal, id: Date.now()}])

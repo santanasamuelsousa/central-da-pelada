@@ -156,6 +156,79 @@ export default function KnockoutScreen({
       a.name.localeCompare(b.name)
     ), [teams, stats])
 
+  const currentFixture = fixtures.find(fixture => !fixture.completed) ?? null
+
+  const currentScore = {
+    A: currentFixture
+      ? goals.filter(goal => goal.fixtureId === currentFixture.id && goal.team === currentFixture.a).length
+      : 0,
+    B: currentFixture
+      ? goals.filter(goal => goal.fixtureId === currentFixture.id && goal.team === currentFixture.b).length
+      : 0,
+  }
+
+    function finishLeagueMatch() {
+    if (!currentFixture) return
+
+    const scoreA = currentScore.A
+    const scoreB = currentScore.B
+
+    const match = {
+      id: Date.now(),
+      fixtureId: currentFixture.id,
+      number: matches.length + 1,
+      a: currentFixture.a,
+      b: currentFixture.b,
+      scoreA,
+      scoreB,
+      goals: goals.filter(goal => goal.fixtureId === currentFixture.id),
+      draw: scoreA === scoreB,
+      winner: scoreA === scoreB
+        ? null
+        : scoreA > scoreB ? currentFixture.a : currentFixture.b,
+    }
+
+    setMatches(old => [...old, match])
+
+    setFixtures(old => old.map(fixture =>
+      fixture.id === currentFixture.id
+        ? { ...fixture, completed: true }
+        : fixture
+    ))
+
+    setStats(old => {
+      const next = { ...old }
+      next[match.a] = { ...old[match.a] }
+      next[match.b] = { ...old[match.b] }
+
+      next[match.a].played++
+      next[match.b].played++
+      next[match.a].gf += scoreA
+      next[match.a].ga += scoreB
+      next[match.b].gf += scoreB
+      next[match.b].ga += scoreA
+
+      if (scoreA === scoreB) {
+        next[match.a].draws++
+        next[match.b].draws++
+        next[match.a].points++
+        next[match.b].points++
+      } else {
+        const winner = match.winner
+        const loser = winner === match.a ? match.b : match.a
+
+        next[winner].wins++
+        next[winner].points += 3
+        next[loser].losses++
+      }
+
+      return next
+    })
+
+    onMatchCompleted?.(match)
+    setGoals(old => old.filter(goal => goal.fixtureId !== currentFixture.id))
+  }
+
 useEffect(() => {
   onStateChange?.({ stage, fixtures, matches, stats, goals })
 }, [stage, fixtures, matches, stats, goals, onStateChange])
@@ -191,6 +264,133 @@ useEffect(() => {
           )}
         </div>
       </header>
+
+            <section className="mb-7 border-2 border-ink bg-white/60 shadow-[5px_5px_0_#181818]">
+        <div className="flex items-center justify-between border-b-2 border-ink bg-[#D7D2C8] px-4 py-3">
+          <h2 className="font-mono text-[10px] font-bold uppercase tracking-widest">
+            <ClipboardList size={15} className="mr-2 inline" />
+            Confronto atual
+          </h2>
+          <span className="font-mono text-[9px] uppercase tracking-widest text-ink/55">
+            Jogo {String(matches.length + 1).padStart(2, '0')}
+          </span>
+        </div>
+
+        {currentFixture ? (
+          <>
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 py-7 sm:gap-6 sm:px-8">
+              {[currentFixture.a, currentFixture.b].map((teamId, index) => {
+                const team = teams.find(t => t.id === teamId)
+                if (!team) return null
+
+                return (
+                  <div key={teamId} className="flex min-w-0 flex-col items-center text-center">
+                    <span className={`mb-2 flex h-9 w-9 items-center justify-center border-2 border-ink font-display text-lg text-white ${team.color}`}>
+                      {team.id}
+                    </span>
+                    <h3 className="max-w-full font-display text-sm uppercase sm:text-xl">
+                      {team.name}
+                    </h3>
+                    <p className="mt-1 font-mono text-[8px] uppercase tracking-widest text-ink/45">
+                      {index === 0 ? 'Equipe A' : 'Equipe B'}
+                    </p>
+                    <p className="mt-3 font-display text-6xl leading-none tabular-nums">
+                      {index === 0 ? currentScore.A : currentScore.B}
+                    </p>
+                    <button
+                      onClick={() => {
+                        setModalTeam(team.id)
+                        setEditingGoal(null)
+                      }}
+                      className={`mt-4 flex items-center justify-center gap-2 border-2 border-ink px-3 py-3 font-mono text-[9px] font-bold uppercase tracking-wider text-white shadow-[3px_3px_0_#181818] sm:px-5 ${team.color}`}
+                    >
+                      <Plus size={15} />
+                      Adicionar gol
+                    </button>
+                  </div>
+                )
+              })}
+
+              <div className="flex flex-col items-center gap-1 px-1">
+                <span className="font-display text-2xl text-ink/25">×</span>
+                <span className="font-mono text-[8px] uppercase tracking-widest text-ink/40">VS</span>
+              </div>
+            </div>
+            <div className="border-t border-ink/20 p-4">
+              <h3 className="mb-3 font-mono text-[9px] font-bold uppercase tracking-widest text-ink/50">
+                Gols da partida
+              </h3>
+
+              {goals.filter(goal => goal.fixtureId === currentFixture.id).length === 0 ? (
+                <p className="font-serif text-sm italic text-ink/45">
+                  Nenhum gol registrado.
+                </p>
+              ) : (
+                goals
+                  .filter(goal => goal.fixtureId === currentFixture.id)
+                  .map(goal => {
+                    const team = teams.find(t => t.id === goal.team)
+
+                    return (
+                      <div
+                        key={goal.id}
+                        className="mb-2 flex items-center justify-between gap-3 border-b border-ink/10 pb-2 last:border-0"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-display text-sm uppercase">
+                            {goal.scorer}
+                          </p>
+                          <p className="font-mono text-[9px] uppercase text-ink/45">
+                            {team?.name}
+                            {goal.assist ? ` · Assistência: ${goal.assist}` : ''}
+                          </p>
+                        </div>
+
+                        <div className="flex shrink-0 gap-1">
+                          <button
+                            onClick={() => {
+                              setModalTeam(goal.team)
+                              setEditingGoal(goal)
+                            }}
+                            className="p-2 hover:bg-ink/10"
+                            title="Editar gol"
+                          >
+                            <Pencil size={15} />
+                          </button>
+
+                          <button
+                            onClick={() => setGoals(old => old.filter(g => g.id !== goal.id))}
+                            className="p-2 text-red-700 hover:bg-red-50"
+                            title="Excluir gol"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })
+              )}
+            </div>
+            <div className="border-t border-ink/20 p-4">
+              <button
+                onClick={finishLeagueMatch}
+                className="flex w-full items-center justify-center gap-2 border-2 border-ink bg-ink px-5 py-4 font-mono text-[10px] font-bold uppercase tracking-widest text-white shadow-[4px_4px_0_#C81E1E]"
+              >
+                <Check size={16} />
+                Partida concluída
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="p-6 text-center">
+            <Trophy size={28} className="mx-auto mb-2 text-pine" />
+            <h3 className="font-display text-2xl uppercase">Pontos corridos concluídos</h3>
+            <p className="mt-2 font-serif text-sm italic text-ink/60">
+              Todas as partidas desta etapa foram realizadas.
+            </p>
+          </div>
+        )}
+      </section>
 
       <section className="mb-7 border-2 border-ink bg-white/60 shadow-[5px_5px_0_#181818]">
         <div className="border-b-2 border-ink bg-[#D7D2C8] px-4 py-3">
@@ -331,13 +531,15 @@ useEffect(() => {
             setModalTeam(null)
             setEditingGoal(null)
           }}
-          onSave={goal => {
-            setGoals(old => goal.id
-              ? old.map(g => g.id === goal.id ? goal : g)
-              : [...old, { ...goal, id: Date.now() }])
-            setModalTeam(null)
-            setEditingGoal(null)
-          }}
+       onSave={goal => {
+  setGoals(old => goal.id
+    ? old.map(g => g.id === goal.id
+        ? { ...g, ...goal, fixtureId: g.fixtureId ?? currentFixture?.id }
+        : g)
+    : [...old, { ...goal, id: Date.now(), fixtureId: currentFixture?.id }])
+  setModalTeam(null)
+  setEditingGoal(null)
+}}
         />
       )}
     </main>

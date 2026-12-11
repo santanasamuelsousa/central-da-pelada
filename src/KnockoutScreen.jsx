@@ -15,6 +15,20 @@ const makeStats = teams => Object.fromEntries(
     points: 0,
   }])
 )
+function createBracketSeedOrder(size) {
+  let order = [1, 2]
+
+  while (order.length < size) {
+    const nextSize = order.length * 2
+
+    order = order.flatMap(seed => [
+      seed,
+      nextSize + 1 - seed,
+    ])
+  }
+
+  return order
+}
 function createRoundRobin(teams) {
   const fixtures = []
 
@@ -134,6 +148,9 @@ export default function KnockoutScreen({
 }) {
   const [stage, setStage] = useState(initialState?.stage ?? 'league')
   const [matches, setMatches] = useState(initialState?.matches ?? [])
+    const [knockoutMatches, setKnockoutMatches] = useState(
+    initialState?.knockoutMatches ?? []
+  )
   const [fixtures, setFixtures] = useState(
   () => initialState?.fixtures ?? createRoundRobin(teams)
 )
@@ -141,6 +158,7 @@ export default function KnockoutScreen({
   const [goals, setGoals] = useState(initialState?.goals ?? [])
   const [modalTeam, setModalTeam] = useState(null)
   const [editingGoal, setEditingGoal] = useState(null)
+  const [knockoutMatchId, setKnockoutMatchId] = useState(null)
 
   const standings = useMemo(() => teams
     .map(team => ({
@@ -166,6 +184,31 @@ export default function KnockoutScreen({
       ? goals.filter(goal => goal.fixtureId === currentFixture.id && goal.team === currentFixture.b).length
       : 0,
   }
+
+    const leagueFinished = fixtures.every(fixture => fixture.completed)
+
+  const qualifiedCount = (() => {
+    let count = 1
+
+    while (count * 2 <= teams.length) {
+      count *= 2
+    }
+
+    return count
+  })()
+
+  const qualifiedTeams = standings.slice(0, qualifiedCount)
+  const bracketSize = qualifiedTeams.length
+
+  const seedOrder = createBracketSeedOrder(bracketSize)
+
+  const bracketPairs = Array.from(
+    { length: bracketSize / 2 },
+    (_, index) => ({
+      a: qualifiedTeams[seedOrder[index * 2] - 1].id,
+      b: qualifiedTeams[seedOrder[index * 2 + 1] - 1].id,
+    })
+  )
 
     function finishLeagueMatch() {
     if (!currentFixture) return
@@ -229,10 +272,84 @@ export default function KnockoutScreen({
     setGoals(old => old.filter(goal => goal.fixtureId !== currentFixture.id))
   }
 
-useEffect(() => {
-  onStateChange?.({ stage, fixtures, matches, stats, goals })
-}, [stage, fixtures, matches, stats, goals, onStateChange])
+    function startKnockout() {
+    if (!leagueFinished || knockoutMatches.length > 0) return
 
+    const firstRound = bracketPairs.map((pair, index) => ({
+      id: `R1-${index + 1}`,
+      round: 1,
+      a: pair.a,
+      b: pair.b,
+      scoreA: 0,
+      scoreB: 0,
+      completed: false,
+      winner: null,
+      goals: [],
+    }))
+
+    setKnockoutMatches(firstRound)
+    setStage('knockout')
+  }
+
+ function finishKnockoutMatch(matchId) {
+  const match = knockoutMatches.find(item => item.id === matchId)
+
+  if (!match || match.completed || match.scoreA === match.scoreB) return
+
+  const winner = match.scoreA > match.scoreB ? match.a : match.b
+
+  const completedMatch = {
+    ...match,
+    completed: true,
+    winner,
+    draw: false,
+  }
+
+  const updatedMatches = knockoutMatches.map(item =>
+    item.id === matchId ? completedMatch : item
+  )
+
+  const currentRound = updatedMatches.filter(
+    item => item.round === match.round
+  )
+
+  if (currentRound.every(item => item.completed) && currentRound.length > 1) {
+    const winners = currentRound.map(item => item.winner)
+    const nextRound = match.round + 1
+
+    const nextMatches = []
+
+    for (let i = 0; i < winners.length; i += 2) {
+      nextMatches.push({
+        id: `R${nextRound}-${nextMatches.length + 1}`,
+        round: nextRound,
+        a: winners[i],
+        b: winners[i + 1],
+        scoreA: 0,
+        scoreB: 0,
+        completed: false,
+        winner: null,
+        goals: [],
+      })
+    }
+
+    setKnockoutMatches([...updatedMatches, ...nextMatches])
+  } else {
+    setKnockoutMatches(updatedMatches)
+  }
+
+  onMatchCompleted?.(completedMatch)
+}
+useEffect(() => {
+  onStateChange?.({
+    stage,
+    fixtures,
+    matches,
+    stats,
+    goals,
+    knockoutMatches,
+  })
+}, [stage, fixtures, matches, stats, goals, knockoutMatches, onStateChange])
   return (
     <main className="mx-auto min-h-screen w-full max-w-6xl px-4 py-7 sm:px-8 sm:py-10">
       <header className="mb-7">
@@ -264,6 +381,9 @@ useEffect(() => {
           )}
         </div>
       </header>
+      
+      {stage === 'league' && (
+        <>
 
             <section className="mb-7 border-2 border-ink bg-white/60 shadow-[5px_5px_0_#181818]">
         <div className="flex items-center justify-between border-b-2 border-ink bg-[#D7D2C8] px-4 py-3">
@@ -421,6 +541,7 @@ useEffect(() => {
           </div>
         </div>
       </section>
+
 <section className="mb-7">
   <div className="mb-3">
     <p className="font-mono text-[9px] uppercase tracking-[.2em] text-ink/50">
@@ -435,28 +556,50 @@ useEffect(() => {
     {fixtures.map((fixture, index) => {
       const teamA = teams.find(team => team.id === fixture.a)
       const teamB = teams.find(team => team.id === fixture.b)
+      const result = matches.find(match => match.fixtureId === fixture.id)
 
       return (
         <div
           key={fixture.id}
           className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-ink/15 p-3 last:border-0"
         >
-          <span className="text-right font-display text-xs uppercase">
-            {teamA?.name}
-          </span>
+          <div className="min-w-0 text-right">
+            <p className="font-display text-xs uppercase">
+              {teamA?.name}
+            </p>
+          </div>
 
-          <span className="font-mono text-[10px] text-ink/40">
-            J{String(index + 1).padStart(2, '0')} · ×
-          </span>
+          <div className="flex flex-col items-center gap-1">
+            <span className="font-mono text-[9px] text-ink/40">
+              J{String(index + 1).padStart(2, '0')}
+            </span>
 
-          <span className="font-display text-xs uppercase">
-            {teamB?.name}
-          </span>
+            {result ? (
+              <span className="font-display text-xl tabular-nums">
+                {result.scoreA} × {result.scoreB}
+              </span>
+            ) : (
+              <span className="font-mono text-sm text-ink/35">×</span>
+            )}
+
+            <span className={`font-mono text-[8px] font-bold uppercase ${
+              result ? 'text-pine' : 'text-ink/40'
+            }`}>
+              {result ? 'Concluído' : 'Pendente'}
+            </span>
+          </div>
+
+          <div className="min-w-0">
+            <p className="font-display text-xs uppercase">
+              {teamB?.name}
+            </p>
+          </div>
         </div>
       )
     })}
   </div>
 </section>
+
       <section className="mb-7">
         <div className="mb-3 flex items-end justify-between">
           <div>
@@ -515,12 +658,189 @@ useEffect(() => {
         </p>
       </section>
 
-      <section className="mb-7 border-2 border-ink bg-white/60 p-5">
-        <h2 className="font-display text-2xl uppercase">Próxima etapa</h2>
-        <p className="mt-2 font-serif text-sm italic text-ink/60">
-          O chaveamento eliminatório será definido após a conclusão de todos os jogos.
+<section className="mb-7 border-2 border-ink bg-white/60 shadow-[5px_5px_0_#181818]">
+  <div className="border-b-2 border-ink bg-[#D7D2C8] px-4 py-3">
+    <h2 className="font-mono text-[10px] font-bold uppercase tracking-widest">
+      Etapa 02 · Mata-mata
+    </h2>
+  </div>
+
+  <div className="p-5">
+    {leagueFinished ? (
+      <>
+        <div className="mb-4">
+          <p className="font-mono text-[9px] uppercase tracking-widest text-pine">
+            Fase classificatória encerrada
+          </p>
+          <h3 className="mt-1 font-display text-3xl uppercase">
+            Classificados
+          </h3>
+          <p className="mt-2 font-serif text-sm italic text-ink/60">
+            {qualifiedCount} equipes avançaram para a fase eliminatória.
+          </p>
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-2">
+          {qualifiedTeams.map((team, index) => (
+            <div
+              key={team.id}
+              className="flex items-center gap-3 border border-ink/20 bg-white/60 p-3"
+            >
+              <span className="font-display text-2xl text-pine">
+                {String(index + 1).padStart(2, '0')}
+              </span>
+              <span className={`flex h-8 w-8 items-center justify-center font-display text-sm text-white ${team.color}`}>
+                {team.id}
+              </span>
+              <span className="font-display text-sm uppercase">
+                {team.name}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <p className="mt-4 border-t border-ink/15 pt-3 font-mono text-[9px] uppercase tracking-widest text-ink/50">
+          Chaveamento eliminatório será definido pela classificação acima.
         </p>
-      </section>
+                {knockoutMatches.length === 0 ? (
+          <button
+            onClick={startKnockout}
+            className="mt-5 flex w-full items-center justify-center gap-2 border-2 border-ink bg-pine px-5 py-4 font-mono text-[10px] font-bold uppercase tracking-widest text-white shadow-[4px_4px_0_#181818]"
+          >
+            <Trophy size={16} />
+            Iniciar mata-mata
+          </button>
+        ) : (
+          <p className="mt-5 border-2 border-pine bg-pine/10 p-3 text-center font-mono text-[10px] font-bold uppercase tracking-widest text-pine">
+            Mata-mata iniciado
+          </p>
+        )}
+      </>
+    ) : (
+      <>
+        <h3 className="font-display text-2xl uppercase">
+          Aguardando classificação
+        </h3>
+        <p className="mt-2 font-serif text-sm italic text-ink/60">
+          As equipes classificadas serão exibidas aqui assim que todos os confrontos dos pontos corridos forem concluídos.
+        </p>
+        <p className="mt-4 font-mono text-xs font-bold uppercase">
+          {matches.length} de {fixtures.length} partidas concluídas
+        </p>
+      </>
+    )}
+  </div>
+</section>
+
+     </>
+      )}
+
+            {stage === 'knockout' && (
+        <section className="mb-7 border-2 border-ink bg-white/60 shadow-[5px_5px_0_#181818]">
+          <div className="flex items-center justify-between border-b-2 border-ink bg-[#D7D2C8] px-4 py-3">
+            <h2 className="font-mono text-[10px] font-bold uppercase tracking-widest">
+              <Trophy size={15} className="mr-2 inline" />
+              Fase eliminatória
+            </h2>
+            <span className="font-mono text-[9px] uppercase tracking-widest">
+              Mata-mata
+            </span>
+          </div>
+
+          <div className="p-4">
+            <h3 className="mb-4 font-display text-2xl uppercase">
+              Primeira rodada
+            </h3>
+
+            <div className="space-y-3">
+              {knockoutMatches.map((match, index) => {
+                const teamA = teams.find(team => team.id === match.a)
+                const teamB = teams.find(team => team.id === match.b)
+
+                return (
+                  <div
+                    key={match.id}
+                    className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-2 border-ink/20 bg-white/60 p-4"
+                  >
+                <div className="min-w-0 text-center">
+  <span className={`mx-auto mb-2 flex h-8 w-8 items-center justify-center font-display text-sm text-white ${teamA?.color}`}>
+    {teamA?.id}
+  </span>
+  <p className="font-display text-xs uppercase">
+    {teamA?.name}
+  </p>
+  <button
+    onClick={() => {
+      setKnockoutMatchId(match.id)
+      setModalTeam(match.a)
+      setEditingGoal(null)
+    }}
+    className={`mt-3 flex w-full items-center justify-center gap-1 border-2 border-ink px-2 py-2 font-mono text-[8px] font-bold uppercase text-white ${teamA?.color}`}
+  >
+    <Plus size={12} />
+    Gol
+  </button>
+</div>
+
+                    <div className="text-center">
+                      <p className="font-mono text-[9px] uppercase text-ink/45">
+                        Jogo {index + 1}
+                      </p>
+                      <p className="font-display text-2xl tabular-nums">
+                        {match.scoreA} × {match.scoreB}
+                      </p>
+                      <p className="font-mono text-[8px] font-bold uppercase text-ink/45">
+                        {match.completed ? 'Concluído' : 'Pendente'}
+                      </p>
+                    </div>
+
+                  <div className="min-w-0 text-center">
+  <span className={`mx-auto mb-2 flex h-8 w-8 items-center justify-center font-display text-sm text-white ${teamB?.color}`}>
+    {teamB?.id}
+  </span>
+  <p className="font-display text-xs uppercase">
+    {teamB?.name}
+  </p>
+  <button
+    onClick={() => {
+      setKnockoutMatchId(match.id)
+      setModalTeam(match.b)
+      setEditingGoal(null)
+    }}
+    className={`mt-3 flex w-full items-center justify-center gap-1 border-2 border-ink px-2 py-2 font-mono text-[8px] font-bold uppercase text-white ${teamB?.color}`}
+  >
+    <Plus size={12} />
+    Gol
+  </button>
+</div>
+
+<div className="col-span-3 border-t border-ink/15 pt-3">
+  {match.completed ? (
+    <p className="text-center font-mono text-[10px] font-bold uppercase text-pine">
+      Vencedor: {teams.find(team => team.id === match.winner)?.name}
+    </p>
+  ) : match.scoreA === match.scoreB ? (
+    <p className="text-center font-mono text-[9px] font-bold uppercase text-ink/50">
+      Empate — aguardando o gol de ouro
+    </p>
+  ) : (
+    <button
+      onClick={() => finishKnockoutMatch(match.id)}
+      className="w-full border-2 border-ink bg-pine p-3 font-mono text-[10px] font-bold uppercase tracking-widest text-white"
+    >
+      <Check size={14} className="mr-2 inline" />
+      Confirmar vencedor
+    </button>
+  )}
+</div>
+
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </section>
+      )}
 
       {modalTeam && (
         <GoalModal
@@ -531,14 +851,33 @@ useEffect(() => {
             setModalTeam(null)
             setEditingGoal(null)
           }}
-       onSave={goal => {
-  setGoals(old => goal.id
-    ? old.map(g => g.id === goal.id
-        ? { ...g, ...goal, fixtureId: g.fixtureId ?? currentFixture?.id }
-        : g)
-    : [...old, { ...goal, id: Date.now(), fixtureId: currentFixture?.id }])
+      onSave={goal => {
+  if (knockoutMatchId) {
+    setKnockoutMatches(old => old.map(match => {
+      if (match.id !== knockoutMatchId) return match
+
+      const updatedGoals = goal.id
+        ? match.goals.map(g => g.id === goal.id ? { ...g, ...goal } : g)
+        : [...match.goals, { ...goal, id: Date.now() }]
+
+      return {
+        ...match,
+        goals: updatedGoals,
+        scoreA: updatedGoals.filter(g => g.team === match.a).length,
+        scoreB: updatedGoals.filter(g => g.team === match.b).length,
+      }
+    }))
+  } else {
+    setGoals(old => goal.id
+      ? old.map(g => g.id === goal.id
+          ? { ...g, ...goal, fixtureId: g.fixtureId ?? currentFixture?.id }
+          : g)
+      : [...old, { ...goal, id: Date.now(), fixtureId: currentFixture?.id }])
+  }
+
   setModalTeam(null)
   setEditingGoal(null)
+  setKnockoutMatchId(null)
 }}
         />
       )}
